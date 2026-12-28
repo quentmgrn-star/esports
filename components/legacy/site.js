@@ -1989,23 +1989,26 @@ export function initSite(backend, tools) {
     Promise.resolve(backend.run("setAppStage", { id: id, stage: stage })).then(function () { toast("Moved to " + APP_STAGE[stage] + "."); }, function (x) { toast(errText(x), true); render(); });
   });
 
-  // ---- Chat: the association's group chats and direct messages (convex/hubChat.ts) -------------
-  // Board chat (Board + admins), one chat per department (its head and associates, plus President / VPs / admins)
-  // and direct messages between any two members. Convex decides what this account may open; "Demo as"
-  // hides the group chats the previewed role would not have. Direct messages are always your own.
+  // ---- Chat: private, like WhatsApp (convex/hubChat.ts) --------------------------------------------
+  // Convex returns only the group chats this account is a member of (with their members) and its own
+  // direct messages. Nobody, admins included, can open other people's conversations; "Demo as" changes nothing here.
   function chatAccount() { var sc = captain && captain.scope; return !!admin || !!(sc && (sc.exec || (sc.heads || []).length || (sc.assoc || []).length || (sc.teams || []).length)); }
-  function chatGroups() {
-    var u = hv(), c = LIVE.chats; if (!c) return [];
-    return c.groups.filter(function (g) {
-      if (g.id === "board") return u.role === "admin" || u.role === "exec" || u.role === "head";
-      if (g.id === "captains") return u.role === "admin" || u.role === "exec" || u.role === "head" || u.role === "captain";
-      return hFull() || DEPT_ID[g.id.slice(5)] === u.dept;
-    });
-  }
+  function chatGroups() { var c = LIVE.chats; return c ? c.groups : []; }
   function chatDms() { var c = LIVE.chats; return c ? c.dms.slice().sort(function (a, b) { return (b.lastAt - a.lastAt) || a.name.localeCompare(b.name); }) : []; }
+  function chatPeople() { var c = LIVE.chats; return c ? c.people || [] : []; }
   function chatUnread() { if (!can("chat") || !live()) return 0; return chatGroups().concat(chatDms()).reduce(function (n, x) { return n + (x.unread || 0); }, 0); }
-  function chatFind(id) { return chatGroups().concat(chatDms()).filter(function (x) { return x.id === id; })[0]; }
-  function chatTitle(x) { return x.id === "board" ? "Board" : x.id === "captains" ? "Captains" : x.id.indexOf("dept:") === 0 ? x.label + " team" : x.name; }
+  // A conversation: a group, an existing direct message, or a new one with someone you may message.
+  function chatFind(id) {
+    var x = chatGroups().concat(chatDms()).filter(function (y) { return y.id === id; })[0];
+    if (x) return x;
+    var p = chatPeople().filter(function (y) { return y.id === id; })[0];
+    return p ? { id: p.id, name: p.name, role: p.role, canWrite: true, unread: 0, lastAt: 0 } : null;
+  }
+  function chatTitle(x) { return x.id.indexOf("dm:") === 0 ? x.name : x.label; }
+  function chatMembers(x) {
+    var m = x.members || [];
+    return m.length + (m.length === 1 ? " member: " : " members: ") + m.map(function (y) { return y.me ? "You" : y.name; }).join(", ");
+  }
   function fmtWhen(ms) {
     var d = new Date(ms), n = new Date(), t = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     return d.toDateString() === n.toDateString() ? t : d.getDate() + " " + MONTHS[d.getMonth()] + (d.getFullYear() !== n.getFullYear() ? " " + d.getFullYear() : "") + ", " + t;
@@ -2024,13 +2027,16 @@ export function initSite(backend, tools) {
     }, { channel: id });
   }
   function chatSide() {
-    var cur = state.chatId, gs = chatGroups(), ds = chatDms();
+    var cur = state.chatId, gs = chatGroups(), ds = chatDms(), ppl = chatPeople(), c = cur ? chatFind(cur) : null;
+    if (c && cur.indexOf("dm:") === 0 && !ds.some(function (d) { return d.id === cur; })) ds = [c].concat(ds); // new conversation, not sent yet
     var item = function (x) {
+      var sub = x.lastAt ? clip((x.lastBy ? x.lastBy.split(" ")[0] + ": " : "") + x.lastText, 46) : x.members ? chatMembers(x) : x.role || "No messages yet";
       return '<button type="button" class="chat-item" data-chat="' + esc(x.id) + '"' + (x.id === cur ? ' aria-current="true"' : "") + '><span class="chat-item-top"><strong>' + esc(chatTitle(x)) + "</strong>" + (x.unread ? '<span class="count num" title="Unread">' + x.unread + "</span>" : "") + "</span>" +
-        '<small class="muted">' + (x.lastAt ? esc(clip((x.lastBy ? x.lastBy.split(" ")[0] + ": " : "") + x.lastText, 46)) : esc(x.role || "No messages yet")) + "</small></button>";
+        '<small class="muted">' + esc(sub) + "</small></button>";
     };
-    return '<p class="chat-group">Group chats</p>' + (gs.length ? gs.map(item).join("") : '<p class="empty">No group chat for this view.</p>') +
-      '<p class="chat-group">Direct messages</p>' + (ds.length ? ds.map(item).join("") : '<p class="empty">Nobody to message yet. People show up here once they are approved in <a href="/admin">/admin</a>.</p>');
+    var pick = ppl.length ? '<label class="chat-new"><span class="muted">New message to</span><select id="chat-new"><option value="">Choose a person…</option>' + ppl.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name + (p.role ? " · " + p.role : "")) + "</option>"; }).join("") + "</select></label>" : "";
+    return '<p class="chat-group">Group chats</p>' + (gs.length ? gs.map(item).join("") : '<p class="empty">You are not in any group chat.</p>') +
+      '<p class="chat-group">Direct messages</p>' + pick + (ds.length ? ds.map(item).join("") : '<p class="empty">No direct messages yet.</p>');
   }
   function chatLog() {
     var m = LIVE.chatMsgs;
@@ -2083,7 +2089,7 @@ export function initSite(backend, tools) {
     return subTabs("data-arch-tab", tabs, k) + (k === "contracts" ? hubContracts() : hubHistory());
   }
   function hubChat() {
-    var head = '<div class="ph-head"><div><h1 class="display">Chat.</h1><p>' + (hv().role === "captain" ? "Talk to the other captains, or send a direct message to your team's associates, the heads of department or the Board." : "Talk to anyone in the association: your department's group chat, the Board chat, the captains' chat, or a direct message to one person.") + '</p></div></div>';
+    var head = '<div class="ph-head"><div><h1 class="display">Chat.</h1><p>' + "Your group chats and your own direct messages. Only the people in a conversation can read it, admins included." + '</p></div></div>';
     if (!live() || !chatAccount()) return head + '<section class="panel"><p class="empty">The chat opens once you are signed in with a Board, associate or captain account.</p></section>';
     if (LIVE.chats == null) { chatWatch(null); return head + '<section class="panel"><p class="empty">Loading…</p></section>'; }
     if (state.chatId && !chatFind(state.chatId)) state.chatId = null;
@@ -2091,15 +2097,19 @@ export function initSite(backend, tools) {
     var cur = state.chatId ? chatFind(state.chatId) : null;
     chatWatch(cur ? cur.id : null);
     if (cur && cur.unread && document.visibilityState !== "hidden") Promise.resolve(backend.run("chatRead", { channel: cur.id })).catch(function () {});
+    var dm = cur && cur.id.indexOf("dm:") === 0;
     var main = cur
-      ? '<div class="chat-head"><h2>' + esc(chatTitle(cur)) + "</h2>" + (cur.role ? '<small class="muted">' + esc(cur.role) + "</small>" : cur.id === "board" ? '<small class="muted">President, vice-presidents, heads of department and admins</small>' : cur.id === "captains" ? '<small class="muted">Every team captain, plus the President, vice-presidents, heads of department and admins</small>' : '<small class="muted">Head, associates, President, vice-presidents and admins</small>') + "</div>" +
+      ? '<div class="chat-head"><h2>' + esc(chatTitle(cur)) + "</h2>" + (dm ? '<small class="muted">' + esc(cur.role || "") + " · only the two of you can read this conversation</small>" : '<small class="muted">' + esc(chatMembers(cur)) + "</small>") + "</div>" +
         '<div id="chat-log" class="chat-log" aria-live="polite">' + chatLog() + "</div>" +
-        '<form id="chat-form" class="chat-form" data-ch="' + esc(cur.id) + '"><textarea id="chat-text" aria-label="Message" rows="2" maxlength="2000" placeholder="Write a message… (Enter to send, Shift+Enter for a new line)" required></textarea><button class="btn btn-blue" type="submit">Send</button></form>'
+        (dm && cur.canWrite === false ? '<p class="empty">You can read this conversation but can no longer write to this person.</p>' :
+        '<form id="chat-form" class="chat-form" data-ch="' + esc(cur.id) + '"><textarea id="chat-text" aria-label="Message" rows="2" maxlength="2000" placeholder="Write a message… (Enter to send, Shift+Enter for a new line)" required></textarea><button class="btn btn-blue" type="submit">Send</button></form>')
       : '<p class="empty">Pick a chat on the left.</p>';
     return head + '<section class="panel chat"><aside id="chat-side" class="chat-side" aria-label="Chats">' + chatSide() + '</aside><div class="chat-main">' + main + "</div></section>";
   }
   function bindChatSide() {
-    hub.querySelectorAll("[data-chat]").forEach(function (b) { b.addEventListener("click", function () { state.chatId = b.getAttribute("data-chat"); render(); var t = $("chat-text"); if (t) t.focus(); }); });
+    var open = function (id) { state.chatId = id; render(); var t = $("chat-text"); if (t) t.focus(); };
+    hub.querySelectorAll("[data-chat]").forEach(function (b) { b.addEventListener("click", function () { open(b.getAttribute("data-chat")); }); });
+    var sel = $("chat-new"); if (sel) sel.addEventListener("change", function () { if (sel.value) open(sel.value); });
   }
   function bindChat() {
     if (!$("chat-side")) return;

@@ -1121,6 +1121,8 @@ a { text-underline-offset: .18em; text-decoration-thickness: 1.5px; }
 #hub .chat-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 #hub .chat-item .count { font-size: 11px; font-weight: 700; background: var(--blue); color: var(--white); padding: 1px 7px; }
 #hub .chat-side .empty { padding: 4px; font-size: 13px; }
+#hub .chat-new { display: grid; gap: 4px; padding: 4px 4px 8px; font-size: 12px; }
+#hub .chat-new select { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px; }
 #hub .chat-main { display: flex; flex-direction: column; min-width: 0; }
 #hub .chat-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
 #hub .chat-log { flex: 1; overflow-y: auto; max-height: 60vh; min-height: 300px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
