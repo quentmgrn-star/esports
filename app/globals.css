@@ -452,6 +452,8 @@ a { color: inherit; }
 .news { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .news li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; align-items: start; }
 .news .thumb { aspect-ratio: 4 / 3; background: var(--navy); clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%); }
+.news .res-thumb { display: grid; place-items: center; color: #fff; font: italic 800 34px/1 var(--font, inherit); }
+.news .res-thumb.w { background: var(--blue); }
 .news .eyebrow { color: var(--blue); font-size: 10px; }
 .news strong { display: block; font-size: 16px; line-height: 1.3; margin-top: 4px; }
 .news span { font-size: 13px; color: var(--ink-soft); }

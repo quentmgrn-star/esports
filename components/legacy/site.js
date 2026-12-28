@@ -717,9 +717,19 @@ export function initSite(backend, tools) {
     rows = rows.map(function (r) { return '<tr><td>' + esc(r.date) + '</td><td class="ha">' + esc(r.side) + '</td><td class="opp">' + esc(r.opponent) + '</td><td>' + esc(r.venue) + '</td><td>' + (r.result && /^(W|L|D)\b/.test(r.result) ? '<span class="res">' + esc(r.result) + '</span>' : '<span class="muted">' + esc(r.result) + '</span>') + '</td></tr>'; });
     return '<div class="tscroll"><table class="sched"><thead><tr><th>Date</th><th></th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>' + rows.join("") + "</tbody></table></div>";
   }
+  // Every played league game (league page + Hub results that count), newest first, as a news item.
+  function resultNews(t) {
+    var L = liveLeague(t.id);
+    if (!L || !L.games) return [];
+    return L.games.filter(function (g) { return g.score; }).sort(function (a, b) { return dmyNum(b.date) - dmyNum(a.date); }).map(function (g) {
+      var home = g.home === L.club, opp = home ? g.away : g.home, us = home ? g.score[0] : g.score[1], them = home ? g.score[1] : g.score[0], o = wdl(us, them);
+      var word = o === "W" ? "Win" : o === "L" ? "Defeat" : "Draw";
+      return '<li><div class="thumb res-thumb ' + o.toLowerCase() + '" aria-hidden="true">' + o + '</div><div><p class="eyebrow">Result · ' + esc(L.short) + (g.round ? " · " + esc(g.round) : "") + "</p><strong>" + esc(g.home) + " " + g.score[0] + "–" + g.score[1] + " " + esc(g.away) + "</strong><span>" + esc(g.date) + " · " + word + " " + us + "–" + them + (home ? " at home against " : " away at ") + esc(opp) + (g.venue ? " · " + esc(g.venue) : "") + "</span></div></li>";
+    });
+  }
   function newsList(t, n) {
-    var D = teamData(t), stories = D.news || [], out = [];
-    if (!stories.length) return soon("No news yet.");
+    var D = teamData(t), stories = D.news || [], out = resultNews(t);
+    if (!stories.length && !out.length) return soon("No news yet.");
     stories.slice(0, n || stories.length).forEach(function (story) { out.push('<li><div class="thumb" aria-hidden="true"></div><div><p class="eyebrow">' + esc(story.kind) + "</p><strong>" + esc(story.title) + "</strong><span>" + esc(story.date) + " · " + esc(story.summary) + "</span></div></li>"); });
     return '<ul class="news">' + out.join("") + "</ul>";
   }
