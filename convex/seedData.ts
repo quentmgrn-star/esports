@@ -97,7 +97,7 @@ export const TEAMS: SeedTeam[] = [
     "league": "CSS · Bàsquet 1ª Lliga · 1ª Divisió",
     "club": "Esade Men's",
     "source": "css.cat",
-    "updated": "17/11/2026",
+    "updated": "28/12/2026",
     "dataStatus": "real",
     "note": "FT, 2P and 3P are shots made, from the league match sheets. The other 11 of the team's 248 points were scored by walk-on players who aren't listed here."
   },
@@ -462,15 +462,30 @@ export const PLAYERS: SeedPlayer[] = [
   },
   {
     "team": "basketball-men",
+    "name": "Natan Miguel Viejo Evrard",
+    "number": 2,
+    "isCaptain": false,
+    "stats": {
+      "GP": 8,
+      "PTS": 61,
+      "PPG": 7.6,
+      "FT": 5,
+      "2P": 16,
+      "3P": 8
+    },
+    "isExample": false
+  },
+  {
+    "team": "basketball-men",
     "name": "Quentin Maigron",
     "number": 4,
     "isCaptain": false,
     "stats": {
-      "GP": 4,
-      "PTS": 39,
-      "PPG": 9.8,
+      "GP": 7,
+      "PTS": 51,
+      "PPG": 7.3,
       "FT": 1,
-      "2P": 13,
+      "2P": 19,
       "3P": 4
     },
     "isExample": false
@@ -481,41 +496,11 @@ export const PLAYERS: SeedPlayer[] = [
     "number": 11,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 37,
-      "PPG": 7.4,
-      "FT": 2,
-      "2P": 16,
-      "3P": 1
-    },
-    "isExample": false
-  },
-  {
-    "team": "basketball-men",
-    "name": "Natan Miguel Viejo Evrard",
-    "number": 2,
-    "isCaptain": false,
-    "stats": {
-      "GP": 5,
-      "PTS": 33,
-      "PPG": 6.6,
-      "FT": 3,
-      "2P": 12,
-      "3P": 2
-    },
-    "isExample": false
-  },
-  {
-    "team": "basketball-men",
-    "name": "Robin Basdevant",
-    "number": 3,
-    "isCaptain": false,
-    "stats": {
-      "GP": 5,
-      "PTS": 30,
-      "PPG": 6.0,
-      "FT": 3,
-      "2P": 12,
+      "GP": 8,
+      "PTS": 47,
+      "PPG": 5.9,
+      "FT": 4,
+      "2P": 20,
       "3P": 1
     },
     "isExample": false
@@ -526,41 +511,26 @@ export const PLAYERS: SeedPlayer[] = [
     "number": 28,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 22,
-      "PPG": 4.4,
-      "FT": 0,
-      "2P": 8,
-      "3P": 2
+      "GP": 8,
+      "PTS": 46,
+      "PPG": 5.8,
+      "FT": 2,
+      "2P": 13,
+      "3P": 6
     },
     "isExample": false
   },
   {
     "team": "basketball-men",
-    "name": "Federico Polese",
-    "number": 1,
+    "name": "Robin Basdevant",
+    "number": 3,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 18,
-      "PPG": 3.6,
-      "FT": 0,
-      "2P": 9,
-      "3P": 0
-    },
-    "isExample": false
-  },
-  {
-    "team": "basketball-men",
-    "name": "Unai Gillet",
-    "number": 6,
-    "isCaptain": false,
-    "stats": {
-      "GP": 5,
-      "PTS": 18,
-      "PPG": 3.6,
-      "FT": 0,
-      "2P": 6,
+      "GP": 8,
+      "PTS": 44,
+      "PPG": 5.5,
+      "FT": 4,
+      "2P": 17,
       "3P": 2
     },
     "isExample": false
@@ -571,11 +541,41 @@ export const PLAYERS: SeedPlayer[] = [
     "number": 12,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 17,
-      "PPG": 3.4,
+      "GP": 8,
+      "PTS": 44,
+      "PPG": 5.5,
       "FT": 2,
-      "2P": 6,
+      "2P": 18,
+      "3P": 2
+    },
+    "isExample": false
+  },
+  {
+    "team": "basketball-men",
+    "name": "Unai Gillet",
+    "number": 6,
+    "isCaptain": false,
+    "stats": {
+      "GP": 8,
+      "PTS": 33,
+      "PPG": 4.1,
+      "FT": 0,
+      "2P": 9,
+      "3P": 5
+    },
+    "isExample": false
+  },
+  {
+    "team": "basketball-men",
+    "name": "Federico Polese",
+    "number": 1,
+    "isCaptain": false,
+    "stats": {
+      "GP": 8,
+      "PTS": 31,
+      "PPG": 3.9,
+      "FT": 2,
+      "2P": 13,
       "3P": 1
     },
     "isExample": false
@@ -586,27 +586,12 @@ export const PLAYERS: SeedPlayer[] = [
     "number": 0,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 11,
-      "PPG": 2.2,
-      "FT": 0,
-      "2P": 4,
-      "3P": 1
-    },
-    "isExample": false
-  },
-  {
-    "team": "basketball-men",
-    "name": "Marc Oriol Serra Francès",
-    "number": 24,
-    "isCaptain": false,
-    "stats": {
-      "GP": 5,
-      "PTS": 8,
-      "PPG": 1.6,
-      "FT": 0,
-      "2P": 4,
-      "3P": 0
+      "GP": 8,
+      "PTS": 21,
+      "PPG": 2.6,
+      "FT": 3,
+      "2P": 6,
+      "3P": 2
     },
     "isExample": false
   },
@@ -616,11 +601,26 @@ export const PLAYERS: SeedPlayer[] = [
     "number": 8,
     "isCaptain": false,
     "stats": {
-      "GP": 5,
-      "PTS": 4,
-      "PPG": 0.8,
-      "FT": 2,
-      "2P": 1,
+      "GP": 8,
+      "PTS": 13,
+      "PPG": 1.6,
+      "FT": 3,
+      "2P": 5,
+      "3P": 0
+    },
+    "isExample": false
+  },
+  {
+    "team": "basketball-men",
+    "name": "Marc Oriol Serra Francès",
+    "number": 24,
+    "isCaptain": false,
+    "stats": {
+      "GP": 8,
+      "PTS": 8,
+      "PPG": 1.0,
+      "FT": 0,
+      "2P": 4,
       "3P": 0
     },
     "isExample": false
@@ -1333,11 +1333,11 @@ export const MATCHES: SeedMatch[] = [
     "time": "21:00",
     "home": "Esade Men's",
     "away": "FE NATURAL",
+    "homeScore": 41,
+    "awayScore": 16,
     "venue": "Thau Pedralbes · Voley - Baloncesto P2",
     "round": "Round 5",
-    "isExample": false,
-    "homeScore": 41,
-    "awayScore": 16
+    "isExample": false
   },
   {
     "team": "basketball-men",
@@ -1345,6 +1345,8 @@ export const MATCHES: SeedMatch[] = [
     "time": "21:00",
     "home": "TOP",
     "away": "Esade Men's",
+    "homeScore": 54,
+    "awayScore": 49,
     "venue": "Jesús y Maria · Bàsquet Poli 2",
     "round": "Round 6",
     "isExample": false
@@ -1355,6 +1357,8 @@ export const MATCHES: SeedMatch[] = [
     "time": "21:00",
     "home": "Esade Men's",
     "away": "SANTS TENTACIO",
+    "homeScore": 65,
+    "awayScore": 49,
     "venue": "Thau Pedralbes · Voley - Baloncesto P2",
     "round": "Round 7",
     "isExample": false
@@ -1365,6 +1369,8 @@ export const MATCHES: SeedMatch[] = [
     "time": "21:00",
     "home": "Esade Men's",
     "away": "PICK&RON",
+    "homeScore": 68,
+    "awayScore": 54,
     "venue": "Thau Pedralbes · Voley - Baloncesto P2",
     "round": "Round 8",
     "isExample": false
@@ -1711,75 +1717,75 @@ export const STANDINGS: SeedStanding[] = [
     ],
     "rows": [
       {
-        "team": "Esade Men's",
+        "team": "TOP",
         "values": [
-          5,
-          4,
+          8,
+          7,
           1,
-          248,
-          163,
-          85
+          474,
+          387,
+          87
         ]
       },
       {
-        "team": "TOP",
+        "team": "Esade Men's",
         "values": [
-          5,
-          4,
-          1,
-          272,
-          241,
-          31
+          8,
+          6,
+          2,
+          430,
+          320,
+          110
         ]
       },
       {
         "team": "PICK&RON",
         "values": [
+          8,
           5,
-          4,
-          1,
-          300,
-          288,
-          12
+          3,
+          487,
+          469,
+          18
         ]
       },
       {
         "team": "SANTS TENTACIO",
         "values": [
-          5,
-          2,
-          3,
-          211,
-          212,
-          -1
+          8,
+          4,
+          4,
+          333,
+          323,
+          10
         ]
       },
       {
         "team": "FE NATURAL",
         "values": [
-          6,
+          8,
           2,
-          4,
-          236,
-          277,
-          -41
+          6,
+          310,
+          382,
+          -72
         ]
       },
       {
         "team": "Las amigas de Tomás",
         "values": [
-          6,
+          8,
           0,
-          6,
-          227,
-          313,
-          -86
+          8,
+          285,
+          438,
+          -153
         ]
       }
     ],
     "note": "Calculated from every result on the league page. The league's official table may break ties differently.",
     "source": "css.cat",
-    "updated": "17/11/2026"
+    "updated": "28/12/2026"
   }
 ];
 export const ALUMNI: SeedAlumnus[] = [
