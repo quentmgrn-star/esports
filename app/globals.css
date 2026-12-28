@@ -1377,3 +1377,10 @@ html.kb-active, html.kb-active * { cursor: grabbing !important; user-select: non
 #hub .b-lines.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #hub .who .en-only { display: block; margin-top: 8px; font-size: 11px; color: var(--on-navy-soft); }
 .band .en-only { font-size: 14px; opacity: .8; }
+/* Visible feedback for every button and form (28 Dec): a disabled button looks disabled, results show next to the form. */
+.btn:disabled, .btn[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
+.adm-msg { margin: 14px 0 0; padding: 12px 14px; font-weight: 600; font-size: 14px; line-height: 1.45; border-left: 4px solid currentColor; }
+.adm-msg.ok { color: var(--ok); background: var(--ok-bg); }
+.adm-msg.bad { color: var(--bad); background: var(--bad-bg); }
+tr.adm-fresh td { background: var(--ok-bg); }
+.toast.bad, #hub .toast.bad { background: var(--bad); }

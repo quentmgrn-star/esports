@@ -712,7 +712,23 @@ function AlumniProfiles() {
   const remove = useMutation(api.admin.deleteAlumniProfile);
   const [tab, setTab] = useState<AlumniStatus>("pending");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const list = (rows ?? []).filter((r) => r.status === tab);
+  async function run(r: AlumniProfile, what: "approved" | "rejected" | "delete") {
+    setMsg(null);
+    const who = `${r.first} ${r.last}`.trim() || "This profile";
+    try {
+      if (what === "delete") await remove({ id: r._id as never });
+      else await setStatus({ id: r._id as never, status: what });
+      setConfirmDelete(null);
+      setMsg({
+        ok: true,
+        text: what === "approved" ? `${who} is approved and now shows on the website.` : what === "rejected" ? `${who} is hidden from the website (in Rejected).` : `${who} was deleted.`,
+      });
+    } catch (err) {
+      setMsg({ ok: false, text: errText(err) });
+    }
+  }
   return (
     <>
       <p className="adm-p">
@@ -726,6 +742,11 @@ function AlumniProfiles() {
           </button>
         ))}
       </nav>
+      {msg && (
+        <p className={`adm-msg ${msg.ok ? "ok" : "bad"}`} role={msg.ok ? "status" : "alert"}>
+          {msg.text}
+        </p>
+      )}
       {rows === undefined ? (
         <p className="adm-p">Loading…</p>
       ) : list.length === 0 ? (
@@ -803,17 +824,17 @@ function AlumniProfiles() {
               </dl>
               <div className="adm-alumni-actions">
                 {r.status !== "approved" && (
-                  <button className="btn btn-blue" type="button" onClick={() => setStatus({ id: r._id as never, status: "approved" })}>
+                  <button className="btn btn-blue" type="button" onClick={() => run(r, "approved")}>
                     Approve
                   </button>
                 )}
                 {r.status !== "rejected" && (
-                  <button className="btn btn-ghost-navy" type="button" onClick={() => setStatus({ id: r._id as never, status: "rejected" })}>
+                  <button className="btn btn-ghost-navy" type="button" onClick={() => run(r, "rejected")}>
                     {r.status === "approved" ? "Hide from website" : "Reject"}
                   </button>
                 )}
                 {confirmDelete === r._id ? (
-                  <button className="btn btn-ghost-navy adm-danger" type="button" onClick={() => remove({ id: r._id as never })}>
+                  <button className="btn btn-ghost-navy adm-danger" type="button" onClick={() => run(r, "delete")}>
                     Confirm delete
                   </button>
                 ) : (
@@ -1091,6 +1112,7 @@ function Organisation({ me }: { me: NonNullable<Me> }) {
   );
 }
 
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEPARTMENT_LIST = ["Finance", "Media & Marketing", "Operations", "Partnerships", "IT"]; // same as convex/roles.ts
 
 function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undefined }) {
@@ -1113,23 +1135,46 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
   const needsDept = f.kind === "associate" || f.kind === "head";
   const needsTeams = f.kind === "associate" || f.kind === "captain" || f.kind === "vicecaptain";
   const [added, setAdded] = useState("");
+  const [formError, setFormError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [fresh, setFresh] = useState("");
   const [busy, setBusy] = useState(false);
   const list = (rows ?? []).filter((r) => (tab === "closed" ? r.status === "rejected" || r.status === "revoked" : r.status === tab));
   async function act(id: string, decision: "approved" | "rejected" | "revoked") {
     setError("");
+    setNotice("");
+    const who = (rows ?? []).find((r) => r._id === id)?.name ?? "This person";
     try {
       await decide({ id: id as never, decision });
+      setNotice(
+        decision === "approved"
+          ? `${who} was approved. They are now in the Approved tab.`
+          : decision === "rejected"
+            ? `${who}'s request was rejected. It is now in Rejected or removed.`
+            : `${who} was removed. They are now in Rejected or removed.`,
+      );
     } catch (err) {
       setError(errText(err));
     }
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError("");
+    setFormError("");
     setAdded("");
+    const name = f.name.trim();
+    const email = f.email.trim().toLowerCase();
+    const missing = !name ? "Enter their name." : !email ? "Enter the email they will sign in with." : !EMAIL_OK.test(email) ? "This email doesn't look right. Check it (for example name@alumni.esade.edu)." : needsTeams && !f.teams.length ? "Tick at least one team." : needsDept && !f.department ? "Choose a department." : "";
+    if (missing) {
+      setFormError(missing);
+      return;
+    }
+    if ((rows ?? []).some((r) => r.status === "approved" && r.email === email && r.role === role && (r.position ?? null) === (isBoard ? f.kind : null))) {
+      setFormError(`${email} is already approved with this role. Look in the Approved tab.`);
+      return;
+    }
     setBusy(true);
     try {
-      await add({
+      const r = await add({
         email: f.email,
         name: f.name,
         role,
@@ -1137,10 +1182,14 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
         department: needsDept ? f.department : undefined,
         teams: needsTeams ? f.teams : undefined,
       });
-      setAdded(`${f.name.trim()} was added as ${ADD_LABEL[f.kind]}${needsDept ? ` (${f.department})` : ""}. They can now create their account on /admin with ${f.email.trim()}.`);
+      setAdded(
+        `✓ ${name} was ${r?.approvedRequest ? "approved (their waiting request was used)" : "added"} as ${ADD_LABEL[f.kind]}${needsDept ? ` (${f.department})` : ""}. They are in the Approved tab below and can now create their account on /admin with ${email}.`,
+      );
       setF({ ...f, email: "", name: "", teams: [] });
+      setTab("approved");
+      setFresh(email);
     } catch (err) {
-      setError(errText(err));
+      setFormError(errText(err));
     }
     setBusy(false);
   }
@@ -1155,7 +1204,7 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
         People request access on the Members page of the website; once approved they create their account on /admin with the
         same email.
       </p>
-      <form className="adm-captain-form" onSubmit={submit} style={{ marginBottom: 28 }}>
+      <form className="adm-captain-form" onSubmit={submit} noValidate style={{ marginBottom: 28 }}>
         <h2 className="adm-h3" style={{ marginTop: 0 }}>
           Add someone directly
         </h2>
@@ -1167,11 +1216,11 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
         <div className="adm-filters" style={{ padding: 0 }}>
           <label className="field">
             Name
-            <input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </label>
           <label className="field">
             Email they will sign in with
-            <input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="name@example.com" />
+            <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="name@example.com" />
           </label>
           <label className="field">
             Role
@@ -1209,11 +1258,16 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
             ))}
           </fieldset>
         )}
-        <button className="btn btn-blue" type="submit" disabled={busy || !f.email || !f.name || (needsTeams && !f.teams.length)}>
+        <button className="btn btn-blue" type="submit" disabled={busy}>
           {busy ? "Saving…" : "Add"}
         </button>
+        {formError && (
+          <p className="adm-msg bad" role="alert">
+            {formError}
+          </p>
+        )}
         {added && (
-          <p className="adm-p" role="status" style={{ marginBottom: 0 }}>
+          <p className="adm-msg ok" role="status">
             {added}
           </p>
         )}
@@ -1234,7 +1288,16 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
           </button>
         ))}
       </nav>
-      {error && <p className="err">{error}</p>}
+      {error && (
+        <p className="adm-msg bad" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="adm-msg ok" role="status">
+          {notice}
+        </p>
+      )}
       <div className="adm-table-wrap">
         <table className="adm-table">
           <thead>
@@ -1257,7 +1320,7 @@ function Requests({ me, rows }: { me: NonNullable<Me>; rows: MemberRow[] | undef
               </tr>
             ) : (
               list.map((r) => (
-                <tr key={r._id}>
+                <tr key={r._id} className={fresh && r.email === fresh && r.status === "approved" ? "adm-fresh" : undefined}>
                   <td>
                     <strong>{r.name}</strong>
                     <span className="adm-sub">{r.email}</span>

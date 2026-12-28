@@ -26,7 +26,12 @@ export function initSite(backend, tools) {
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function mono(w) { return '<svg class="mono" style="width:' + w + 'px" viewBox="0 0 132 72" aria-hidden="true"><use href="#es"/></svg>'; }
-  function toast(msg) { var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2200); }
+  // Every action shows its result: successes stay 4 s, problems stay 8 s in red (click to close).
+  function toast(msg, bad) {
+    document.querySelectorAll(".toast").forEach(function (o) { o.remove(); });
+    var t = document.createElement("div"); t.className = "toast" + (bad ? " bad" : ""); t.setAttribute("role", bad ? "alert" : "status"); t.textContent = msg;
+    t.addEventListener("click", function () { t.remove(); }); document.body.appendChild(t); setTimeout(function () { t.remove(); }, bad ? 8000 : 4000);
+  }
 
   // Several files on one form (PDFs, images). Picked files are kept here until the form is sent, so they
   // survive Hub redraws; each box lists them with a × to remove one. pickBox(key, accept, label) draws it.
@@ -914,7 +919,7 @@ export function initSite(backend, tools) {
         acceptsRedirect: $("as-redirect").checked, confirmsAccuracy: $("as-consent").checked, lang: window.__lang
       }, { cv: cv, more: pdfs.slice(1), video: video }).then(done, function (x) {
         console.error(x); btn.disabled = false; btn.textContent = "Submit application";
-        err.textContent = "Your application could not be sent. Please check your connection and try again."; err.hidden = false;
+        err.textContent = errText(x, "Your application could not be sent. Please check your connection and try again."); err.hidden = false;
       });
     });
   }
@@ -959,7 +964,7 @@ export function initSite(backend, tools) {
         level: coach ? undefined : $("a-level").value, track: track, coachingExperience: coach ? ($("a-exp").value.trim() || undefined) : undefined, lang: window.__lang
       }).then(done, function (x) {
         console.error(x); btn.disabled = false; btn.textContent = label;
-        $("a-err").textContent = "Your sign-up could not be sent. Please check your connection and try again."; $("a-err").hidden = false;
+        $("a-err").textContent = errText(x, "Your sign-up could not be sent. Please check your connection and try again."); $("a-err").hidden = false;
       });
     });
   }
@@ -1902,7 +1907,7 @@ export function initSite(backend, tools) {
     var retry = b.hasAttribute("data-mail-retry"), undo = b.hasAttribute("data-mail-undo");
     b.disabled = true;
     Promise.resolve(retry ? backend.run("mailResend", { key: key }) : backend.run("mailHandled", undo ? { key: key, undo: true } : { key: key }))
-      .then(function () { toast(retry ? "Sending again. It leaves the list if it goes through." : undo ? "Put back in the list." : "Marked as handled."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      .then(function () { toast(retry ? "Sending again. It leaves the list if it goes through." : undo ? "Put back in the list." : "Marked as handled."); }, function (x) { b.disabled = false; toast(errText(x), true); });
   };
   document.addEventListener("click", window.__esMailClick);
   function appCard(a) {
@@ -1981,7 +1986,7 @@ export function initSite(backend, tools) {
     var list = column.querySelector(".kb-list"), empty = list && list.querySelector(".kb-empty");
     if (empty) empty.remove();
     if (list) list.insertBefore(card, list.firstChild);
-    Promise.resolve(backend.run("setAppStage", { id: id, stage: stage })).then(function () { toast("Moved to " + APP_STAGE[stage] + "."); }, function (x) { toast(errText(x)); render(); });
+    Promise.resolve(backend.run("setAppStage", { id: id, stage: stage })).then(function () { toast("Moved to " + APP_STAGE[stage] + "."); }, function (x) { toast(errText(x), true); render(); });
   });
 
   // ---- Chat: the association's group chats and direct messages (convex/hubChat.ts) -------------
@@ -2107,7 +2112,7 @@ export function initSite(backend, tools) {
       e.preventDefault();
       var text = ta.value.trim(), id = state.chatId; if (!text || !id) return;
       var btn = f.querySelector("button"); btn.disabled = true;
-      Promise.resolve(backend.run("chatSend", { channel: id, body: text })).then(function () { ta.value = ""; btn.disabled = false; ta.focus(); var l = $("chat-log"); if (l) l.scrollTop = l.scrollHeight; }, function (x) { btn.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("chatSend", { channel: id, body: text })).then(function () { ta.value = ""; btn.disabled = false; ta.focus(); var l = $("chat-log"); if (l) l.scrollTop = l.scrollHeight; }, function (x) { btn.disabled = false; toast(errText(x), true); });
     });
   }
 
@@ -2280,7 +2285,7 @@ export function initSite(backend, tools) {
     function done() { state.rosterEdit = null; render(); toast(msg); }
     if (!live()) { state.rosters[id] = { players: rows }; save(); done(); return; }
     if (btn) btn.disabled = true;
-    Promise.resolve(backend.saveRoster({ team: id, players: rows })).then(function () { ROSTER[id] = undefined; ROSTER_ALL = null; done(); }, function (x) { if (btn) btn.disabled = false; toast(errText(x)); });
+    Promise.resolve(backend.saveRoster({ team: id, players: rows })).then(function () { ROSTER[id] = undefined; ROSTER_ALL = null; done(); }, function (x) { if (btn) btn.disabled = false; toast(errText(x), true); });
   }
   // Board overview: every team's roster size and shirt sizes (President, VPs, admins).
   function rostersOverview() {
@@ -2462,11 +2467,11 @@ export function initSite(backend, tools) {
     hub.querySelectorAll("[data-tn-st]").forEach(function (b) { b.addEventListener("click", function () {
       if (b.getAttribute("aria-pressed") === "true") return;
       hub.querySelectorAll('[data-tn-st][data-key="' + b.getAttribute("data-key") + '"]').forEach(function (x) { x.disabled = true; });
-      Promise.resolve(backend.run("tnStatus", { team: b.getAttribute("data-team"), key: b.getAttribute("data-key"), status: b.getAttribute("data-tn-st") })).then(null, function (x) { render(); toast(errText(x)); });
+      Promise.resolve(backend.run("tnStatus", { team: b.getAttribute("data-team"), key: b.getAttribute("data-key"), status: b.getAttribute("data-tn-st") })).then(null, function (x) { render(); toast(errText(x), true); });
     }); });
     hub.querySelectorAll(".tn-id").forEach(function (i) {
       var was = i.value;
-      function saveId() { if (i.value.trim() === was.trim()) return; was = i.value; Promise.resolve(backend.run("tnId", { team: i.getAttribute("data-team"), key: i.getAttribute("data-key"), idNumber: i.value })).then(function () { toast("ID / passport number saved."); }, function (x) { toast(errText(x)); }); }
+      function saveId() { if (i.value.trim() === was.trim()) return; was = i.value; Promise.resolve(backend.run("tnId", { team: i.getAttribute("data-team"), key: i.getAttribute("data-key"), idNumber: i.value })).then(function () { toast("ID / passport number saved."); }, function (x) { toast(errText(x), true); }); }
       i.addEventListener("change", saveId);
       i.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); i.blur(); } });
     });
@@ -2478,12 +2483,12 @@ export function initSite(backend, tools) {
         if (f.size > 10 * 1048576) { hoSay(mk, f.name + ": too big (max 10 MB).", "bad"); toast(f.name + ": too big (max 10 MB)."); return; }
         hoSay(mk, "Uploading " + f.name + "…", "busy");
         return Promise.resolve(backend.uploadFile(f)).then(function (sid) { return backend.run("tnAddFile", { team: team_, key: key, storageId: sid, name: f.name }); })
-          .then(function (r) { if (r && r.error) { hoSay(mk, f.name + ": " + r.error, "bad"); toast(f.name + ": " + r.error); } else { hoSay(mk, "Added ✓ " + f.name, "ok", 8000); toast(f.name + " added."); } }, function (x) { hoSay(mk, errText(x), "bad"); toast(errText(x)); });
+          .then(function (r) { if (r && r.error) { hoSay(mk, f.name + ": " + r.error, "bad"); toast(f.name + ": " + r.error, true); } else { hoSay(mk, "Added ✓ " + f.name, "ok", 8000); toast(f.name + " added."); } }, function (x) { hoSay(mk, errText(x), "bad"); toast(errText(x), true); });
       }); }, Promise.resolve());
     }); });
     hub.querySelectorAll("[data-tn-rm]").forEach(function (b) { b.addEventListener("click", function () {
       b.disabled = true;
-      Promise.resolve(backend.run("tnRemoveFile", { team: b.getAttribute("data-team"), key: b.getAttribute("data-key"), storageId: b.getAttribute("data-tn-rm") })).then(function () { toast("Document removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("tnRemoveFile", { team: b.getAttribute("data-team"), key: b.getAttribute("data-key"), storageId: b.getAttribute("data-tn-rm") })).then(function () { toast("Document removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     hub.querySelectorAll("[data-tn-link]").forEach(function (a) { a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); state.tnOpen = a.getAttribute("data-tn-link"); render(); window.scrollTo(0, 0); }); });
     hub.querySelectorAll("[data-tn-back]").forEach(function (b) { b.addEventListener("click", function () { state.tnOpen = null; render(); window.scrollTo(0, 0); }); });
@@ -2527,12 +2532,12 @@ export function initSite(backend, tools) {
     hub.querySelectorAll("[data-tx-rm]").forEach(function (b) { b.addEventListener("click", function () {
       if (b.getAttribute("data-sure") !== "1") { b.setAttribute("data-sure", "1"); b.textContent = "Sure? Click again"; return; }
       b.disabled = true;
-      Promise.resolve(backend.run("tnRemoveExpense", { id: b.getAttribute("data-tx-rm") })).then(function () { toast("Expense removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("tnRemoveExpense", { id: b.getAttribute("data-tx-rm") })).then(function () { toast("Expense removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     var ef = $("tn-event"); if (ef) ef.addEventListener("submit", function (ev) {
       ev.preventDefault(); var bt = ef.querySelector("button"); bt.disabled = true;
       Promise.resolve(backend.run("tnEvent", { name: ef.elements.name.value, date: ef.elements.date.value, place: ef.elements.place.value || undefined, deadline: ef.elements.deadline.value || undefined }))
-        .then(function () { toast("Tournament details saved."); }, function (x) { bt.disabled = false; toast(errText(x)); });
+        .then(function () { toast("Tournament details saved."); }, function (x) { bt.disabled = false; toast(errText(x), true); });
     });
   }
   // ---- Team handover ------------------------------------------------------------------------------
@@ -2666,7 +2671,7 @@ export function initSite(backend, tools) {
         bt.disabled = true; hoSay("s:" + f.getAttribute("data-k"), "Saving…", "busy");
         Promise.resolve(backend.run("hoSave", { team: key.team, dept: key.dept, notes: f.elements.notes.value, contacts: contacts, links: links }))
           .then(function () { f.classList.remove("dirty"); bt.disabled = false; hoSay("s:" + f.getAttribute("data-k"), "Saved ✓ " + key.dept + " is up to date.", "ok", 8000); toast(key.dept + " saved."); },
-            function (x) { bt.disabled = false; hoSay("s:" + f.getAttribute("data-k"), "Not saved: " + errText(x), "bad"); toast(errText(x)); });
+            function (x) { bt.disabled = false; hoSay("s:" + f.getAttribute("data-k"), "Not saved: " + errText(x), "bad"); toast(errText(x), true); });
       });
     });
     bindHoFiles(hub);
@@ -2682,7 +2687,7 @@ export function initSite(backend, tools) {
         return Promise.resolve(backend.uploadFile(f)).then(function (sid) { return backend.run("hoAddFile", { team: key.team, dept: key.dept, storageId: sid, name: f.name }); })
           .then(function (r) { if (r && r.error) bad.push(f.name + ": " + r.error); else ok++; }, function (x) { bad.push(f.name + ": " + errText(x)); });
       }); }, Promise.resolve()).then(function () {
-        if (bad.length) { hoSay(mk, (ok ? ok + " added. " : "") + "Not added: " + bad.join("; "), "bad"); toast("Not added: " + bad[0]); }
+        if (bad.length) { hoSay(mk, (ok ? ok + " added. " : "") + "Not added: " + bad.join("; "), "bad"); toast("Not added: " + bad[0], true); }
         else if (ok) { hoSay(mk, (ok === 1 ? "Added ✓ " + files[0].name : "Added ✓ " + ok + " files") + " (saved, it's in the list above).", "ok", 8000); toast(ok === 1 ? files[0].name + " added." : ok + " files added."); }
       });
     }); });
@@ -2785,12 +2790,12 @@ export function initSite(backend, tools) {
     }); });
     hub.querySelectorAll("[data-ct-rmfile]").forEach(function (b) { b.addEventListener("click", function () {
       b.disabled = true;
-      Promise.resolve(backend.run("ctRemoveFile", { id: b.getAttribute("data-ct"), storageId: b.getAttribute("data-ct-rmfile") })).then(function () { toast("File removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("ctRemoveFile", { id: b.getAttribute("data-ct"), storageId: b.getAttribute("data-ct-rmfile") })).then(function () { toast("File removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     hub.querySelectorAll("[data-ct-rm]").forEach(function (b) { b.addEventListener("click", function () {
       if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to remove"; setTimeout(function () { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "Remove"; } }, 4000); return; }
       b.disabled = true;
-      Promise.resolve(backend.run("removeContract", { id: b.getAttribute("data-ct-rm") })).then(function () { toast("Contract removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("removeContract", { id: b.getAttribute("data-ct-rm") })).then(function () { toast("Contract removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
   }
 
@@ -2865,7 +2870,7 @@ export function initSite(backend, tools) {
       ev.preventDefault();
       if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Remove?"; setTimeout(function () { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "×"; } }, 4000); return; }
       b.disabled = true;
-      Promise.resolve(backend.run("removeMedia", { id: b.getAttribute("data-media-rm") })).then(function () { toast("Removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("removeMedia", { id: b.getAttribute("data-media-rm") })).then(function () { toast("Removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
   }
   function hubTeams() {
@@ -3100,7 +3105,7 @@ export function initSite(backend, tools) {
     if (kind.indexOf("esade-") === 0) {
       var step = kind.slice(6), emsg = step === "sent" ? "Marked as sent to Esade finance." : step === "accepted" ? "Esade accepted. Finance can validate it now." : "Esade refused. You can reject the request with that reason.";
       state.esadeRefusing = null;
-      if (live()) return Promise.resolve(backend.esadeExpense({ id: id, step: step, note: reason || undefined })).then(function () { toast(emsg); render(); }, function (x) { toast(errText(x)); render(); });
+      if (live()) return Promise.resolve(backend.esadeExpense({ id: id, step: step, note: reason || undefined })).then(function () { toast(emsg); render(); }, function (x) { toast(errText(x), true); render(); });
       state.expenses.forEach(function (e) { if (String(e.id) !== id) return; e.esade = step; e.esadeAt = Date.now(); e.esadeNote = reason || undefined; (e.history = e.history || []).push({ action: "esade_" + step, by: meLabel(), at: e.esadeAt, reason: reason || undefined }); });
       save(); render(); toast(emsg); return;
     }
@@ -3108,7 +3113,7 @@ export function initSite(backend, tools) {
     state.rejecting = state.reconsidering = null;
     if (live()) {
       var p = kind === "reopen" ? backend.reconsiderExpense({ id: id, reason: reason }) : backend.decideExpense({ id: id, status: kind, reason: reason || undefined });
-      return Promise.resolve(p).then(function () { toast(msg); render(); }, function (x) { toast(errText(x)); render(); });
+      return Promise.resolve(p).then(function () { toast(msg); render(); }, function (x) { toast(errText(x), true); render(); });
     }
     state.expenses.forEach(function (e) {
       if (String(e.id) !== id) return;
@@ -3567,12 +3572,16 @@ export function initSite(backend, tools) {
         department: k === "associate" || k === "head" ? deptName(dept) : undefined,
         teams: k === "associate" || k === "captain" || k === "vicecaptain" ? teams : undefined,
         as: u.role === "head" ? { role: "head", department: deptName(u.dept) } : u.role === "exec" ? { role: "exec" } : undefined };
-      if (!name || !email) { err.textContent = "Enter a name and an email."; return; }
-      if (a.teams && !teams.length) { err.textContent = "Choose at least one team."; return; }
-      btn.disabled = true; err.textContent = "";
-      Promise.resolve(backend.run("addMember", a)).then(function () {
-        toast(name + " was added as " + PEOPLE_KINDS[k] + "."); f.reset(); btn.disabled = false;
-      }, function (x) { btn.disabled = false; err.textContent = errText(x); });
+      var say = function (t, ok) { err.textContent = t; err.style.color = ok ? "var(--ok)" : "var(--bad)"; if (!ok) toast(t, true); };
+      if (!name) return say("Enter their name.");
+      if (!email) return say("Enter the email they will sign in with.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say("This email doesn't look right. Check it (for example name@alumni.esade.edu).");
+      if (a.teams && !teams.length) return say("Tick at least one team.");
+      btn.disabled = true; err.textContent = "Saving…"; err.style.color = "";
+      Promise.resolve(backend.run("addMember", a)).then(function (r) {
+        var t = "✓ " + name + " was " + (r && r.approvedRequest ? "approved (their waiting request was used)" : "added") + " as " + PEOPLE_KINDS[k] + ". They can now create their account with " + email + ".";
+        f.reset(); btn.disabled = false; say(t, true); toast(t);
+      }, function (x) { btn.disabled = false; say(errText(x)); });
     });
   }
   function bindHub() {
@@ -3594,12 +3603,13 @@ export function initSite(backend, tools) {
     hub.querySelectorAll("[data-dept-open]").forEach(function (b) { b.addEventListener("click", function (ev) { ev.preventDefault(); state.deptOpen = b.getAttribute("data-dept-open") || null; if (location.hash === "#hub-departments") { render(); window.scrollTo(0, 0); } else go("hub-departments"); }); });
     hub.querySelectorAll("[data-add-task]").forEach(function (f) { f.addEventListener("submit", function (ev) {
       ev.preventDefault(); var d = f.getAttribute("data-add-task"), title = f.elements.title.value.trim();
-      if (!title || !canAddTask(d)) return;
+      if (!title) { f.elements.title.focus(); toast("Write the task first.", true); return; }
+      if (!canAddTask(d)) { toast("You can't add tasks for this department.", true); return; }
       var ow = f.elements.owner.value.split("|");
       if (live()) {
         var bt = f.querySelector("button"); bt.disabled = true;
         Promise.resolve(backend.run("addTask", { dept: deptKey(d), title: title, ownerEmail: ow[0] || undefined, ownerName: ow[1] || undefined, team: f.elements.team.value || undefined, due: f.elements.due.value || undefined }))
-          .then(function () { toast("Task added. Your department sees it."); }, function (x) { bt.disabled = false; toast(errText(x)); });
+          .then(function () { toast("Task added. Your department sees it."); }, function (x) { bt.disabled = false; toast(errText(x), true); });
         return;
       }
       state.newTasks.push({ id: state.nextId++, dept: d, title: title.slice(0, 120), owner: ow[1] || "", status: "todo" }); save(); render(); toast("Task added.");
@@ -3623,7 +3633,7 @@ export function initSite(backend, tools) {
     hub.querySelectorAll("[data-export]").forEach(function (b) { b.addEventListener("click", function () { runExport(b.getAttribute("data-export"), b.getAttribute("data-scope")); }); });
     hub.querySelectorAll("[data-examples]").forEach(function (b) { b.addEventListener("click", function () {
       b.disabled = true; var rm = b.getAttribute("data-examples") === "remove";
-      Promise.resolve(backend.exampleExpenses(rm)).then(function () { toast(rm ? "Example expenses removed." : "Example expenses loaded."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.exampleExpenses(rm)).then(function () { toast(rm ? "Example expenses removed." : "Example expenses loaded."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     hub.querySelectorAll("[data-ck-kind]").forEach(function (b) { b.addEventListener("click", function () { state.ck = { kind: b.getAttribute("data-ck-kind"), off: 0 }; render(); }); });
     hub.querySelectorAll("[data-ck-off]").forEach(function (b) { b.addEventListener("click", function () { var d = +b.getAttribute("data-ck-off"); state.ck.off = d ? (state.ck.off || 0) + d : 0; render(); }); });
@@ -3669,7 +3679,7 @@ export function initSite(backend, tools) {
       var row = { period: p.kind, key: p.key, dept: sc.dept, team: sc.team, status: st, note: note };
       if (!live()) { row.by = meLabel(); row.at = Date.now(); state.checkups.push(row); save(); render(); toast("Check-up saved."); return; }
       $("ck-send").disabled = true;
-      Promise.resolve(backend.saveCheckup(row)).then(function () { delete LIVE.checks[p.kind + "|" + p.key]; render(); toast("Check-up saved. Your head and the Board see it."); }, function (x) { $("ck-send").disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.saveCheckup(row)).then(function () { delete LIVE.checks[p.kind + "|" + p.key]; render(); toast("Check-up saved. Your head and the Board see it."); }, function (x) { $("ck-send").disabled = false; toast(errText(x), true); });
     });
     hub.querySelectorAll("details.tupd").forEach(function (d) { d.addEventListener("toggle", function () { var k = d.getAttribute("data-tkey"); if (d.open) state.taskOpen = k; else if (state.taskOpen === k) state.taskOpen = null; }); });
     hub.querySelectorAll("form[data-tu]").forEach(function (f) { f.addEventListener("submit", function (ev) {
@@ -3686,7 +3696,7 @@ export function initSite(backend, tools) {
         btn.disabled = true;
         uploadAll(files).then(function (up) {
           return backend.addTaskUpdate({ taskKey: key, dept: dept, kind: kind, text: text, link: link || undefined, files: up.length ? up : undefined });
-        }).then(function () { PICKS[pk] = []; toast("Posted. Your department can see it."); render(); }, function (x) { btn.disabled = false; toast(errText(x)); });
+        }).then(function () { PICKS[pk] = []; toast("Posted. Your department can see it."); render(); }, function (x) { btn.disabled = false; toast(errText(x), true); });
         return;
       }
       function done(att) { PICKS[pk] = []; (state.tupd = state.tupd || []).push({ taskKey: key, dept: dept, kind: kind, text: text, link: link || undefined, files: att, by: meLabel(), at: Date.now() }); save(); render(); toast("Posted. Your department can see it."); }
@@ -3709,21 +3719,21 @@ export function initSite(backend, tools) {
       var dept = deptName(lf.getAttribute("data-dept")), title = lf.elements.title.value.trim(), url = lf.elements.url.value.trim(), note = lf.elements.note.value.trim();
       if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
       url = url.replace(/^http:/i, "https:");
-      if (!title || !url) return;
+      if (!title || !url) { toast("Add a title and a link.", true); return; }
       if (!live()) { (state.links = state.links || []).push({ id: state.nextId++, dept: dept, title: title.slice(0, 80), url: url.slice(0, 500), note: note.slice(0, 200) || undefined }); save(); render(); toast("Link added for the department."); return; }
-      Promise.resolve(backend.addDeptLink({ dept: dept, title: title, url: url, note: note || undefined })).then(function () { toast("Link added for the department."); }, function (x) { toast(errText(x)); });
+      Promise.resolve(backend.addDeptLink({ dept: dept, title: title, url: url, note: note || undefined })).then(function () { toast("Link added for the department."); }, function (x) { toast(errText(x), true); });
     });
     hub.querySelectorAll("[data-link-del]").forEach(function (b) { b.addEventListener("click", function () {
       var id = b.getAttribute("data-link-del");
       if (!live()) { state.links = (state.links || []).filter(function (l) { return String(l.id) !== id; }); save(); render(); return; }
-      b.disabled = true; Promise.resolve(backend.removeDeptLink({ id: id })).then(function () { toast("Link removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      b.disabled = true; Promise.resolve(backend.removeDeptLink({ id: id })).then(function () { toast("Link removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     var actA = $("act-area"); if (actA) actA.addEventListener("change", function () { state.actArea = actA.value; state.actMore = false; render(); });
     hub.querySelectorAll("[data-act-open]").forEach(function (b) { b.addEventListener("click", function () { state.actOpen = !state.actOpen; state.actMore = false; render(); }); });
     hub.querySelectorAll("[data-act-more]").forEach(function (b) { b.addEventListener("click", function () { state.actMore = !state.actMore; render(); }); });
     ["hi-dept", "hi-team"].forEach(function (k) { var el = $(k); if (el) el.addEventListener("change", function () { if (k === "hi-dept") state.histDept = el.value; else state.histTeam = el.value; render(); }); });
     var idf = $("idea-form"); if (idf) idf.addEventListener("submit", function (ev) {
-      ev.preventDefault(); var text = $("id-text").value.trim(); if (!text) return;
+      ev.preventDefault(); var text = $("id-text").value.trim(); if (!text) { $("id-text").focus(); toast("Write the idea first.", true); return; }
       var row = { team: $("id-team") ? $("id-team").value : firstTeam(), kind: $("id-kind").value, text: text.slice(0, 600) }, ops = opsView();
       if (ops) { var c = idf.querySelector("input[name=id-concerns]:checked"); row.concerns = c ? c.value : "team"; var est = Math.round(+($("id-est") || {}).value) || 0; if (est) row.estimate = est; if (row.concerns === "budget" && !est) { $("id-est").focus(); toast("Add the estimated cost: it becomes the expense request for Finance."); return; } }
       var msg = ops ? (row.concerns === "budget" ? "Sent to the captain, and the expense request is with Finance." : "Sent to the captain for approval.") : "Sent to Operations.";
@@ -3734,7 +3744,7 @@ export function initSite(backend, tools) {
         save(); render(); toast(msg); return;
       }
       $("id-send").disabled = true;
-      Promise.resolve(backend.suggestIdea(row)).then(function () { toast(msg); }, function (x) { $("id-send").disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.suggestIdea(row)).then(function () { toast(msg); }, function (x) { $("id-send").disabled = false; toast(errText(x), true); });
     });
     hub.querySelectorAll("form[data-idea]").forEach(function (f) {
       var act = "note";
@@ -3745,7 +3755,7 @@ export function initSite(backend, tools) {
         if (act === "send" && concerns === "budget" && !est) { f.elements.estimate.focus(); toast("Add the estimated cost: it becomes the expense request for Finance."); return; }
         var msg = act === "send" ? (concerns === "budget" ? "Sent to the captain, and the expense request is with Finance." : "Sent to the captain for approval.") : act === "drop" ? "Dropped." : "Saved.";
         if (!live()) { localIdea(id, function (i) { i.opsNote = note || undefined; if (est) i.estimate = est; if (act === "drop") i.status = "dropped"; else if (act === "send") localSend(i, concerns, est, comment); else if (i.status === "new") i.status = "researching"; }); toast(msg); return; }
-        Promise.resolve(backend.updateIdea({ id: id, action: act === "send" ? "send" : act === "drop" ? "drop" : "note", concerns: concerns, opsNote: note || undefined, estimate: est || undefined, comment: comment || undefined })).then(function () { toast(msg); }, function (x) { toast(errText(x)); });
+        Promise.resolve(backend.updateIdea({ id: id, action: act === "send" ? "send" : act === "drop" ? "drop" : "note", concerns: concerns, opsNote: note || undefined, estimate: est || undefined, comment: comment || undefined })).then(function () { toast(msg); }, function (x) { toast(errText(x), true); });
       });
     });
     hub.querySelectorAll("[data-idea-decide] [data-approve]").forEach(function (b) { b.addEventListener("click", function () {
@@ -3753,18 +3763,18 @@ export function initSite(backend, tools) {
       var msg = ok ? "Approved. Marketing has been notified to communicate it." : "Declined. Operations has been notified.";
       if (!live()) { localIdea(id, function (i) { i.status = ok ? "approved" : "dropped"; if (comment) (i.comments = i.comments || []).push({ by: meLabel(), at: Date.now(), text: comment }); pushNotif(ok ? { team: i.team, dept: "Media & Marketing", title: "To communicate: " + i.kind, body: "Approved by the captain. Post it on the media accounts or as platform news.", link: "hub-ideas" } : { team: i.team, dept: "Operations", title: "Declined by the captain: " + i.kind, body: comment, link: "hub-ideas" }); }); toast(msg); return; }
       b.disabled = true;
-      Promise.resolve(backend.decideIdea({ id: id, approve: ok, comment: comment || undefined })).then(function () { toast(msg); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.decideIdea({ id: id, approve: ok, comment: comment || undefined })).then(function () { toast(msg); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     hub.querySelectorAll("[data-comm]").forEach(function (b) { b.addEventListener("click", function () {
       var id = b.getAttribute("data-id"), ch = b.getAttribute("data-comm"), msg = "Marked as communicated. The captain has been notified.";
       if (!live()) { localIdea(id, function (i) { i.status = "communicated"; i.channel = ch; i.updatedBy = meLabel(); pushNotif({ team: i.team, captains: true, title: "Communicated: " + i.kind, body: ch === "media" ? "Posted on the media accounts." : "Published as platform news.", link: "hub-ideas" }); }); toast(msg); return; }
       b.disabled = true;
-      Promise.resolve(backend.communicatedIdea({ id: id, channel: ch })).then(function () { toast(msg); }, function (x) { b.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.communicatedIdea({ id: id, channel: ch })).then(function () { toast(msg); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     hub.querySelectorAll("form[data-comment]").forEach(function (f) { f.addEventListener("submit", function (ev) {
-      ev.preventDefault(); var id = f.getAttribute("data-comment"), text = f.elements.text.value.trim(); if (!text) return;
-      if (!live()) { localIdea(id, function (i) { (i.comments = i.comments || []).push({ by: meLabel(), at: Date.now(), text: text.slice(0, 600) }); }); return; }
-      Promise.resolve(backend.commentIdea({ id: id, text: text })).then(function () { f.elements.text.value = ""; }, function (x) { toast(errText(x)); });
+      ev.preventDefault(); var id = f.getAttribute("data-comment"), text = f.elements.text.value.trim(); if (!text) { f.elements.text.focus(); toast("Write a comment first.", true); return; }
+      if (!live()) { localIdea(id, function (i) { (i.comments = i.comments || []).push({ by: meLabel(), at: Date.now(), text: text.slice(0, 600) }); }); toast("Comment added."); return; }
+      Promise.resolve(backend.commentIdea({ id: id, text: text })).then(function () { f.elements.text.value = ""; toast("Comment added."); }, function (x) { toast(errText(x), true); });
     }); });
     hub.querySelectorAll("[data-hteam]").forEach(function (r) {
       function open() { state.teamOpen = r.getAttribute("data-hteam"); render(); var d = $("team-detail"); if (d) d.scrollIntoView({ behavior: "smooth", block: "start" }); }
@@ -3772,14 +3782,16 @@ export function initSite(backend, tools) {
     });
     hub.querySelectorAll("[data-filter]").forEach(function (c) { c.addEventListener("click", function () { state.hubFilter = c.getAttribute("data-filter"); render(); }); });
     hub.querySelectorAll("[data-task]").forEach(function (s) { s.addEventListener("change", function () {
-      if (live()) { Promise.resolve(backend.run("setTask", { id: s.getAttribute("data-task"), status: s.value })).then(function () { toast("Task updated for everyone."); }, function (x) { toast(errText(x)); }); return; }
+      if (live()) { Promise.resolve(backend.run("setTask", { id: s.getAttribute("data-task"), status: s.value })).then(function () { toast("Task updated for everyone."); }, function (x) { toast(errText(x), true); }); return; }
       state.tasks[s.getAttribute("data-task")] = s.value; save(); toast("Task updated.");
     }); });
     hub.querySelectorAll("[data-task-del]").forEach(function (b) { b.addEventListener("click", function () {
-      b.disabled = true; Promise.resolve(backend.run("removeTask", { id: b.getAttribute("data-task-del") })).then(function () { toast("Task removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      b.disabled = true; Promise.resolve(backend.run("removeTask", { id: b.getAttribute("data-task-del") })).then(function () { toast("Task removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     var f = $("req"); if (f) f.addEventListener("submit", function (ev) {
-      ev.preventDefault(); var amt = Math.round(+$("r-amt").value), item = $("r-item").value.trim(); if (!item || !(amt > 0)) return;
+      ev.preventDefault(); var amt = Math.round(+$("r-amt").value), item = $("r-item").value.trim();
+      if (!item) { $("r-item").focus(); toast("Say what the money is for.", true); return; }
+      if (!(amt > 0)) { $("r-amt").focus(); toast("Enter an amount above 0.", true); return; }
       var link = $("r-link").value.trim(), files = picked("r-file"), tm = $("r-team") ? $("r-team").value : firstTeam(), dept = $("r-dept").value, cat = $("r-cat").value;
       if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
       if (link) link = link.replace(/^http:/i, "https:");
@@ -3788,7 +3800,7 @@ export function initSite(backend, tools) {
         var btn = $("r-send"); btn.disabled = true; btn.textContent = "Sending…";
         uploadAll(files).then(function (up) {
           return backend.requestExpense({ team: tm, dept: dept, item: item, cat: cat, amount: amt, link: link || undefined, files: up.length ? up : undefined });
-        }).then(function () { PICKS["r-file"] = []; state.hubFilter = "all"; toast("Request sent to Finance."); render(); }, function (x) { btn.disabled = false; btn.textContent = "Send request"; toast(errText(x)); });
+        }).then(function () { PICKS["r-file"] = []; state.hubFilter = "all"; toast("Request sent to Finance."); render(); }, function (x) { btn.disabled = false; btn.textContent = "Send request"; toast(errText(x), true); });
         return;
       }
       function done(att) {
@@ -3808,7 +3820,7 @@ export function initSite(backend, tools) {
       save(); render(); toast("Captain added.");
     });
     // Partnerships tracker
-    function pRun(key, args, ok) { return Promise.resolve(backend.run(key, args)).then(function () { if (ok) toast(ok); }, function (x) { toast(errText(x)); throw x; }); }
+    function pRun(key, args, ok) { return Promise.resolve(backend.run(key, args)).then(function () { if (ok) toast(ok); }, function (x) { toast(errText(x), true); throw x; }); }
     function pFind(id) { return (((LIVE.partners || {}).partners) || []).filter(function (p) { return p._id === id; })[0]; }
     hub.querySelectorAll("[data-pf]").forEach(function (b) { b.addEventListener("click", function () { state.pFilter = b.getAttribute("data-pf"); render(); }); });
     var ptf = $("p-team-f"); if (ptf) ptf.addEventListener("change", function () { state.pTeam = ptf.value; render(); });
@@ -3860,7 +3872,7 @@ export function initSite(backend, tools) {
     hub.querySelectorAll("[data-msg-unread]").forEach(function (b) { b.addEventListener("click", function () { var id = b.getAttribute("data-msg-unread"); state.msgOpen = null; pRun("setMessage", { id: id, status: "new" }, "Marked as unread."); render(); }); });
     var mr = $("msg-reply");
     if (mr) mr.addEventListener("submit", function (ev) {
-      ev.preventDefault(); var btn = mr.querySelector("button[type=submit]"), t = mr.elements.text.value.trim(); if (!t) return;
+      ev.preventDefault(); var btn = mr.querySelector("button[type=submit]"), t = mr.elements.text.value.trim(); if (!t) { mr.elements.text.focus(); toast("Write the reply first.", true); return; }
       btn.disabled = true; btn.textContent = "Sending…";
       pRun("replyMessage", { id: mr.getAttribute("data-id"), text: t }, "Reply sent.").then(function () { mr.elements.text.value = ""; render(); }, function () { btn.disabled = false; btn.textContent = "Send reply"; });
     });
@@ -3899,7 +3911,7 @@ export function initSite(backend, tools) {
     var gta = $("goal-term-add");
     if (gta) gta.addEventListener("click", function () {
       var t = gta.getAttribute("data-next"); gta.disabled = true;
-      Promise.resolve(backend.run("addGoalTerm", { term: t })).then(function () { state.goalTerm = t; render(); toast(termLabel(t) + " added."); }, function (x) { gta.disabled = false; toast(errText(x)); });
+      Promise.resolve(backend.run("addGoalTerm", { term: t })).then(function () { state.goalTerm = t; render(); toast(termLabel(t) + " added."); }, function (x) { gta.disabled = false; toast(errText(x), true); });
     });
     hub.querySelectorAll("[data-gi]").forEach(function (b) { b.addEventListener("click", function () {
       var x = GOAL_IDEAS[+b.getAttribute("data-gi")], f = $("goal-form"); if (!f) return;
@@ -3910,17 +3922,17 @@ export function initSite(backend, tools) {
       pRun("addGoal", { term: goalTerm(), title: e.title.value.trim(), target: +e.target.value, unit: e.unit.value.trim() || "#", source: e.source.value, dept: e.dept.value || undefined, note: e.note.value.trim() || undefined }, "Goal added.").catch(function () { b.disabled = false; });
     });
     hub.querySelectorAll("[data-goal-actual]").forEach(function (f) { f.addEventListener("submit", function (ev) {
-      ev.preventDefault(); if (f.elements.v.value === "") return;
+      ev.preventDefault(); if (f.elements.v.value === "") { f.elements.v.focus(); toast("Enter the number first.", true); return; }
       pRun("setGoalActual", { id: f.getAttribute("data-goal-actual"), actual: +f.elements.v.value }, "Number saved.");
     }); });
     hub.querySelectorAll("[data-goal-del]").forEach(function (b) { b.addEventListener("click", function () { b.disabled = true; pRun("removeGoal", { id: b.getAttribute("data-goal-del") }, "Goal removed.").catch(function () { b.disabled = false; }); }); });
     hub.querySelectorAll("[data-res-del]").forEach(function (b) { b.addEventListener("click", function () {
-      b.disabled = true; Promise.resolve(backend.run("removeResult", { id: b.getAttribute("data-res-del") })).then(function () { PUBLIC_RESULTS = null; loadResults(); toast("Result removed."); }, function (x) { b.disabled = false; toast(errText(x)); });
+      b.disabled = true; Promise.resolve(backend.run("removeResult", { id: b.getAttribute("data-res-del") })).then(function () { PUBLIC_RESULTS = null; loadResults(); toast("Result removed."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     }); });
     var bf = $("budget-form"); if (bf) bf.addEventListener("submit", function (ev) {
       ev.preventDefault(); var b = bf.querySelector("button"); b.disabled = true;
       Promise.resolve(backend.run("setBudget", { team: bf.getAttribute("data-team"), total: +bf.elements.total.value, opsShare: +bf.elements.ops.value, status: bf.elements.status.value, note: bf.elements.note.value.trim() || undefined }))
-        .then(function () { toast("Budget saved. The captain and the departments see it."); }, function (x) { b.disabled = false; toast(errText(x)); });
+        .then(function () { toast("Budget saved. The captain and the departments see it."); }, function (x) { b.disabled = false; toast(errText(x), true); });
     });
     var tif = $("team-info-form");
     if (tif && $("ti-team").tagName === "SELECT") $("ti-team").addEventListener("change", function () { state.hoOpen = $("ti-team").value; state.hoJump = state.hoOpen; render(); });
@@ -3940,7 +3952,7 @@ export function initSite(backend, tools) {
       Promise.resolve(backend.saveTeamInfo(data)).then(function () { return loadTeamInfo(); }).then(function () { render(); toast("Team information saved. It is on the team page now."); }, function (x) {
         console.error(x); if (btn) { btn.disabled = false; btn.textContent = "Save team information"; }
         var m2 = String((x && x.message) || "").match(/ConvexError: ([^\n]*)/);
-        toast(m2 ? m2[1] : "Could not save. Are you signed in with access to this team?");
+        toast(m2 ? m2[1] : "Could not save. Are you signed in with access to this team?", true);
       });
     });
     var mf = $("match-form"); if (mf) mf.addEventListener("submit", function (ev) {
@@ -3948,7 +3960,7 @@ export function initSite(backend, tools) {
       if (live()) {
         var mb = mf.querySelector('button[type="submit"]'); mb.disabled = true;
         Promise.resolve(backend.run("addResult", { team: id, date: $("m-date").value, opponent: $("m-opponent").value.trim(), side: $("m-side").value, score: $("m-score").value.trim() || undefined, status: $("m-status").value, competition: $("m-comp").value.trim() || undefined }))
-          .then(function () { state.teamOpen = id; PUBLIC_RESULTS = null; loadResults(); toast("Result added. It shows on the team page."); }, function (x) { mb.disabled = false; toast(errText(x)); });
+          .then(function () { state.teamOpen = id; PUBLIC_RESULTS = null; loadResults(); toast("Result added. It shows on the team page."); }, function (x) { mb.disabled = false; toast(errText(x), true); });
         return;
       }
       if (!state.teamResults[id]) state.teamResults[id] = [];
@@ -4172,7 +4184,8 @@ export function initSite(backend, tools) {
   var pf = $("partner-form");
   pf.addEventListener("submit", function (e) {
     e.preventDefault();
-    if (!$("p-company").value.trim() || !$("p-name").value.trim() || !$("p-email").value.trim()) { $("p-err").hidden = false; return; }
+    if (!$("p-company").value.trim() || !$("p-name").value.trim() || !$("p-email").value.trim()) { $("p-err").textContent = "Please fill in the company, your name and your email."; $("p-err").hidden = false; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("p-email").value.trim())) { $("p-err").textContent = "Please enter a valid email address."; $("p-err").hidden = false; return; }
     $("p-err").hidden = true;
     var data = { company: $("p-company").value.trim(), name: $("p-name").value.trim(), email: $("p-email").value.trim(), interest: $("p-type").value, message: $("p-msg").value.trim() || undefined, lang: window.__lang };
     function done() { pf.hidden = true; $("p-done").hidden = false; }
@@ -4181,7 +4194,7 @@ export function initSite(backend, tools) {
     // Saved in the database: the Partnerships team follows it up in the Hub.
     Promise.resolve(backend.submitPartnerInquiry(data)).then(done, function (x) {
       console.error(x); btn.disabled = false;
-      $("p-err").textContent = "Your message could not be sent. Please check the fields and try again."; $("p-err").hidden = false;
+      $("p-err").textContent = errText(x, "Your message could not be sent. Please check the fields and try again."); $("p-err").hidden = false;
     });
   });
   function signOut() {

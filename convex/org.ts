@@ -121,9 +121,13 @@ export const addMember = mutation({
       throw new ConvexError(isPresident(m) && a.exec ? "Only an admin can add or change the President." : a.heads.length && !a.exec && !a.isAdmin ? "As head of department you can add associates to your own department, captains and vice-captains." : "You can't add this person with this role.");
     const dup = await ctx.db.query("members").withIndex("by_email", (q) => q.eq("email", m.email)).collect();
     if (dup.some((r) => r.status === "approved" && r.role === m.role && r.position === m.position && r.department === m.department && (r.teams ?? []).join() === (m.teams ?? []).join()))
-      throw new ConvexError("This person already has this role.");
-    await ctx.db.insert("members", { ...m, status: "approved", requestedAt: Date.now(), decidedBy: a.email, decidedAt: Date.now() });
+      throw new ConvexError(`${m.email} is already approved with this role. Look in the Approved tab.`);
+    // A waiting request for the same email and role is approved instead of leaving a second row behind.
+    const waiting = dup.find((r) => r.status === "requested" && r.role === m.role && r.position === m.position);
+    if (waiting) await ctx.db.patch(waiting._id, { ...m, status: "approved", decidedBy: a.email, decidedAt: Date.now() });
+    else await ctx.db.insert("members", { ...m, status: "approved", requestedAt: Date.now(), decidedBy: a.email, decidedAt: Date.now() });
     if (isCaptainRole(m.role)) await addCaptainTeams(ctx, m.email, m.name, m.teams!, m.role === "vicecaptain");
+    return { approvedRequest: !!waiting };
   },
 });
 
