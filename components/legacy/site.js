@@ -17,7 +17,7 @@ export function initSite(backend, tools) {
   var GAMES = []; // built by buildGames(): games.js + the league schedules + the results typed in the Hub (one list for the whole site)
   var EVENTS = ALL_EVENTS.filter(function (e) { return SHOW_EXAMPLES || !e.example; });
   // Line icons (one stroke family, drawn as SVG): no glyph or emoji stand-ins.
-  var ICONS = { left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6", down: "M12 4v12M6 11l6 6 6-6M5 20h14", x: "M6 6l12 12M18 6L6 18", out: "M7 17L17 7M9 7h8v8", bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0" };
+  var ICONS = { left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6", down: "M12 4v12M6 11l6 6 6-6M5 20h14", x: "M6 6l12 12M18 6L6 18", out: "M7 17L17 7M9 7h8v8", users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6", bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0" };
   function ico(k) { return '<svg class="ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="' + ICONS[k] + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
   var EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   var $ = function (id) { return document.getElementById(id); };
@@ -2026,17 +2026,41 @@ export function initSite(backend, tools) {
       chatPatch() || setTimeout(hubRefresh, 0);
     }, { channel: id });
   }
+  function chatInitials(n) { return String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase(); }
+  function chatAv(n, group) { return '<span class="chat-av' + (group ? " grp" : "") + '" aria-hidden="true">' + (group ? ico("users") : esc(chatInitials(n))) + "</span>"; }
   function chatSide() {
-    var cur = state.chatId, gs = chatGroups(), ds = chatDms(), ppl = chatPeople(), c = cur ? chatFind(cur) : null;
+    var cur = state.chatNew ? null : state.chatId, gs = chatGroups(), ds = chatDms(), c = cur ? chatFind(cur) : null;
     if (c && cur.indexOf("dm:") === 0 && !ds.some(function (d) { return d.id === cur; })) ds = [c].concat(ds); // new conversation, not sent yet
     var item = function (x) {
+      var g = x.id.indexOf("dm:") !== 0;
       var sub = x.lastAt ? clip((x.lastBy ? x.lastBy.split(" ")[0] + ": " : "") + x.lastText, 46) : x.members ? chatMembers(x) : x.role || "No messages yet";
-      return '<button type="button" class="chat-item" data-chat="' + esc(x.id) + '"' + (x.id === cur ? ' aria-current="true"' : "") + '><span class="chat-item-top"><strong>' + esc(chatTitle(x)) + "</strong>" + (x.unread ? '<span class="count num" title="Unread">' + x.unread + "</span>" : "") + "</span>" +
-        '<small class="muted">' + esc(sub) + "</small></button>";
+      return '<button type="button" class="chat-item" data-chat="' + esc(x.id) + '" data-name="' + esc((chatTitle(x) + " " + (x.role || "")).toLowerCase()) + '"' + (x.id === cur ? ' aria-current="true"' : "") + ">" + chatAv(chatTitle(x), g) + '<span class="chat-item-txt"><span class="chat-item-top"><strong>' + esc(chatTitle(x)) + "</strong>" + (x.unread ? '<span class="count num" title="Unread">' + x.unread + "</span>" : "") + "</span>" +
+        '<small class="muted">' + esc(sub) + "</small></span></button>";
     };
-    var pick = ppl.length ? '<label class="chat-new"><span class="muted">New message to</span><select id="chat-new"><option value="">Choose a person…</option>' + ppl.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name + (p.role ? " · " + p.role : "")) + "</option>"; }).join("") + "</select></label>" : "";
-    return '<p class="chat-group">Group chats</p>' + (gs.length ? gs.map(item).join("") : '<p class="empty">You are not in any group chat.</p>') +
-      '<p class="chat-group">Direct messages</p>' + pick + (ds.length ? ds.map(item).join("") : '<p class="empty">No direct messages yet.</p>');
+    return '<div class="chat-tools"><input id="chat-search" type="search" placeholder="Search chats" aria-label="Search chats" value="' + esc(state.chatQ || "") + '"><button type="button" class="btn sm btn-blue" id="chat-newbtn" title="New chat">+ New chat</button></div>' +
+      '<p class="chat-group">Group chats</p>' + (gs.length ? gs.map(item).join("") : '<p class="empty">You are not in any group chat.</p>') +
+      '<p class="chat-group">Direct messages</p>' + (ds.length ? ds.map(item).join("") : '<p class="empty">No direct messages yet. Press + New chat.</p>');
+  }
+  // "New chat" panel, like WhatsApp: search, New group, then every registered person you may message, A to Z.
+  function chatNewPanel() {
+    var mode = state.chatNew, cur = mode === "add" ? chatFind(state.chatId) : null;
+    var inIt = cur && cur.members ? cur.members.map(function (m) { return m.email; }) : [];
+    var ppl = chatPeople().filter(function (p) { return inIt.indexOf(p.email) < 0; }), sel = state.chatSel || [];
+    var title = mode === "group" ? "New group" : mode === "add" ? "Add people to " + (cur ? cur.label : "the group") : "New chat";
+    var letter = "", rows = ppl.map(function (p) {
+      var L = (p.name[0] || "#").toUpperCase(), h = L !== letter ? '<p class="chat-letter">' + esc(L) + "</p>" : ""; letter = L;
+      var inner = chatAv(p.name) + '<span class="chat-item-txt"><strong>' + esc(p.name) + '</strong><small class="muted">' + esc(p.role || "") + "</small></span>";
+      return h + (mode === "dm"
+        ? '<button type="button" class="chat-item chat-person" data-chat="' + esc(p.id) + '" data-name="' + esc((p.name + " " + p.role).toLowerCase()) + '">' + inner + "</button>"
+        : '<label class="chat-item chat-person" data-name="' + esc((p.name + " " + p.role).toLowerCase()) + '"><input type="checkbox" value="' + esc(p.email) + '"' + (sel.indexOf(p.email) >= 0 ? " checked" : "") + ">" + inner + "</label>");
+    }).join("");
+    return '<div id="chat-newp" class="chat-newp"><div class="chat-head"><h2>' + esc(title) + '</h2><button type="button" class="btn sm ghost" id="chat-close" aria-label="Close">' + ico("x") + "</button></div>" +
+      (mode === "group" ? '<label class="chat-gname">Group name<input id="chat-gname" maxlength="60" placeholder="e.g. Basketball Board 2026-27" value="' + esc(state.chatGName || "") + '"></label>' : "") +
+      '<input id="chat-psearch" type="search" placeholder="Search a name or role" aria-label="Search people">' +
+      (mode === "dm" ? '<button type="button" class="chat-item" id="chat-newgroup">' + chatAv("", true) + '<span class="chat-item-txt"><strong>New group</strong><small class="muted">Pick the people, give it a name</small></span></button>' : "") +
+      '<p class="chat-group">' + (mode === "dm" ? "People on Esade Sports" : "Pick people") + "</p>" +
+      '<div class="chat-plist">' + (rows || '<p class="empty">Nobody to add.</p>') + "</div>" +
+      (mode !== "dm" ? '<div class="chat-newfoot"><span class="muted" id="chat-selcount">' + sel.length + ' selected</span><button type="button" class="btn btn-blue" id="chat-gcreate">' + (mode === "group" ? "Create group" : "Add") + "</button></div>" : "") + "</div>";
   }
   function chatLog() {
     var m = LIVE.chatMsgs;
@@ -2050,9 +2074,12 @@ export function initSite(backend, tools) {
   // Live updates while someone is typing: refresh the list and messages without re-rendering the form.
   function chatPatch() {
     if (location.hash !== "#hub-chat") return false;
-    var side = $("chat-side"), log = $("chat-log");
-    if (!side || !log) return false;
+    var side = $("chat-side"), log = $("chat-log"), newp = $("chat-newp");
+    if (!side || (!log && !newp)) return false;
+    var typing = document.activeElement && document.activeElement.id === "chat-search";
     side.innerHTML = chatSide(); bindChatSide();
+    if (typing) { var q = $("chat-search"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    if (!log) return true;
     var atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     log.innerHTML = chatLog(); if (atEnd) log.scrollTop = log.scrollHeight;
     var nav = hub.querySelector('.rail nav a[href="#hub-chat"]'), n = chatUnread();
@@ -2092,28 +2119,70 @@ export function initSite(backend, tools) {
     var head = '<div class="ph-head"><div><h1 class="display">Chat.</h1><p>' + "Your group chats and your own direct messages. Only the people in a conversation can read it, admins included." + '</p></div></div>';
     if (!live() || !chatAccount()) return head + '<section class="panel"><p class="empty">The chat opens once you are signed in with a Board, associate or captain account.</p></section>';
     if (LIVE.chats == null) { chatWatch(null); return head + '<section class="panel"><p class="empty">Loading…</p></section>'; }
-    if (state.chatId && !chatFind(state.chatId)) state.chatId = null;
+    if (state.chatId && !chatFind(state.chatId)) { state.chatId = null; if (state.chatNew === "add") state.chatNew = null; }
     if (!state.chatId) { var first = chatGroups()[0] || chatDms()[0]; state.chatId = first ? first.id : null; }
     var cur = state.chatId ? chatFind(state.chatId) : null;
     chatWatch(cur ? cur.id : null);
     if (cur && cur.unread && document.visibilityState !== "hidden") Promise.resolve(backend.run("chatRead", { channel: cur.id })).catch(function () {});
     var dm = cur && cur.id.indexOf("dm:") === 0;
-    var main = cur
-      ? '<div class="chat-head"><h2>' + esc(chatTitle(cur)) + "</h2>" + (dm ? '<small class="muted">' + esc(cur.role || "") + " · only the two of you can read this conversation</small>" : '<small class="muted">' + esc(chatMembers(cur)) + "</small>") + "</div>" +
+    var roomBtns = cur && cur.room ? '<span class="chat-head-btns"><button type="button" class="btn sm" id="chat-add">Add people</button><button type="button" class="btn sm ghost" id="chat-leave">Leave group</button></span>' : "";
+    var main = state.chatNew ? chatNewPanel() : cur
+      ? '<div class="chat-head"><div><h2>' + esc(chatTitle(cur)) + "</h2>" + (dm ? '<small class="muted">' + esc(cur.role || "") + " · only the two of you can read this conversation</small>" : '<small class="muted">' + esc(chatMembers(cur)) + "</small>") + "</div>" + roomBtns + "</div>" +
         '<div id="chat-log" class="chat-log" aria-live="polite">' + chatLog() + "</div>" +
         (dm && cur.canWrite === false ? '<p class="empty">You can read this conversation but can no longer write to this person.</p>' :
         '<form id="chat-form" class="chat-form" data-ch="' + esc(cur.id) + '"><textarea id="chat-text" aria-label="Message" rows="2" maxlength="2000" placeholder="Write a message… (Enter to send, Shift+Enter for a new line)" required></textarea><button class="btn btn-blue" type="submit">Send</button></form>')
-      : '<p class="empty">Pick a chat on the left.</p>';
+      : '<p class="empty">Pick a chat on the left, or press + New chat.</p>';
     return head + '<section class="panel chat"><aside id="chat-side" class="chat-side" aria-label="Chats">' + chatSide() + '</aside><div class="chat-main">' + main + "</div></section>";
   }
+  function chatOpen(id) { state.chatNew = null; state.chatSel = []; state.chatId = id; render(); var t = $("chat-text"); if (t) t.focus(); }
+  function chatFilter(input, box) {
+    var q = input.value.trim().toLowerCase();
+    box.querySelectorAll("[data-name]").forEach(function (r) { r.hidden = !!q && r.getAttribute("data-name").indexOf(q) < 0; });
+    box.querySelectorAll(".chat-letter").forEach(function (h) { h.hidden = !!q; });
+  }
   function bindChatSide() {
-    var open = function (id) { state.chatId = id; render(); var t = $("chat-text"); if (t) t.focus(); };
-    hub.querySelectorAll("[data-chat]").forEach(function (b) { b.addEventListener("click", function () { open(b.getAttribute("data-chat")); }); });
-    var sel = $("chat-new"); if (sel) sel.addEventListener("change", function () { if (sel.value) open(sel.value); });
+    var side = $("chat-side");
+    side.querySelectorAll("[data-chat]").forEach(function (b) { b.addEventListener("click", function () { chatOpen(b.getAttribute("data-chat")); }); });
+    var q = $("chat-search"); if (q) { chatFilter(q, side); q.addEventListener("input", function () { state.chatQ = q.value; chatFilter(q, side); }); }
+    var nb = $("chat-newbtn"); if (nb) nb.addEventListener("click", function () { state.chatNew = "dm"; state.chatSel = []; render(); var s2 = $("chat-psearch"); if (s2) s2.focus(); });
+  }
+  function bindChatNew() {
+    var p = $("chat-newp"); if (!p) return;
+    var go = function (mode) { state.chatNew = mode; state.chatSel = []; render(); var s2 = $("chat-psearch"); if (s2) s2.focus(); };
+    $("chat-close").addEventListener("click", function () { state.chatNew = null; render(); });
+    var ps = $("chat-psearch"); ps.addEventListener("input", function () { chatFilter(ps, p.querySelector(".chat-plist")); });
+    p.querySelectorAll(".chat-plist [data-chat]").forEach(function (b) { b.addEventListener("click", function () { chatOpen(b.getAttribute("data-chat")); }); });
+    var ng = $("chat-newgroup"); if (ng) ng.addEventListener("click", function () { go("group"); });
+    var gn = $("chat-gname"); if (gn) gn.addEventListener("input", function () { state.chatGName = gn.value; });
+    p.querySelectorAll('.chat-plist input[type="checkbox"]').forEach(function (c) {
+      c.addEventListener("change", function () {
+        var sel = (state.chatSel || []).filter(function (e) { return e !== c.value; }); if (c.checked) sel.push(c.value); state.chatSel = sel;
+        var n = $("chat-selcount"); if (n) n.textContent = sel.length + " selected";
+      });
+    });
+    var cb = $("chat-gcreate");
+    if (cb) cb.addEventListener("click", function () {
+      var add = state.chatNew === "add", sel = state.chatSel || [];
+      if (!sel.length) return toast("Pick at least one person.", true);
+      if (!add && !(state.chatGName || "").trim()) { toast("Give the group a name.", true); if (gn) gn.focus(); return; }
+      cb.disabled = true;
+      var call = add ? backend.run("chatAddToGroup", { channel: state.chatId, emails: sel }) : backend.run("chatCreateGroup", { name: state.chatGName, emails: sel });
+      Promise.resolve(call).then(function (id) {
+        toast(add ? "Added to the group." : "Group created.");
+        state.chatGName = ""; chatOpen(add ? state.chatId : id);
+      }, function (x) { cb.disabled = false; toast(errText(x), true); });
+    });
   }
   function bindChat() {
     if (!$("chat-side")) return;
-    bindChatSide();
+    bindChatSide(); bindChatNew();
+    var ad = $("chat-add"); if (ad) ad.addEventListener("click", function () { state.chatNew = "add"; state.chatSel = []; render(); });
+    var lv = $("chat-leave");
+    if (lv) lv.addEventListener("click", function () {
+      if (!lv.dataset.sure) { lv.dataset.sure = "1"; lv.textContent = "Click again to leave"; return; }
+      lv.disabled = true;
+      Promise.resolve(backend.run("chatLeaveGroup", { channel: state.chatId })).then(function () { toast("You left the group."); state.chatId = null; render(); }, function (x) { lv.disabled = false; toast(errText(x), true); });
+    });
     var log = $("chat-log"); if (log) log.scrollTop = log.scrollHeight;
     var f = $("chat-form"), ta = $("chat-text");
     if (!f) return;

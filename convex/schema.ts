@@ -136,6 +136,14 @@ export default defineSchema({
     editedAt: v.optional(v.number()),
   }).index("by_channel", ["channel"]),
 
+  // Hub chat: group chats that people create themselves ("New group"). Channel id "room:<_id>".
+  // Only its members (emails) can see it or read its messages.
+  chatRooms: defineTable({
+    name: v.string(),
+    members: v.array(v.string()),
+    createdBy: v.string(),
+  }),
+
   // Hub chat: when each person last opened a chat (unread badges). channel as above, or "dm:<email>|<email>".
   chatReads: defineTable({
     email: v.string(),
