@@ -33,6 +33,11 @@ export const forTeam = query({
       .withIndex("by_team_at", (q) => q.eq("team", team))
       .order("desc")
       .take(60);
-    return rows.map((r) => ({ id: r._id, area: r.area, what: r.what, by: r.by, at: r.at, mine: r.byEmail === a.email }));
+    // The same line by the same person within 10 minutes (e.g. one file uploaded twice) shows once.
+    const shown = rows.filter((r, i) => {
+      const prev = rows[i - 1];
+      return !(prev && prev.what === r.what && prev.byEmail === r.byEmail && prev.at - r.at < 600_000);
+    });
+    return shown.map((r) => ({ id: r._id, area: r.area, what: r.what, by: r.by, at: r.at, mine: r.byEmail === a.email }));
   },
 });

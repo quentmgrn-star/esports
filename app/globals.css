@@ -437,7 +437,7 @@ a { color: inherit; }
 .sched .opp { font-weight: 800; font-style: italic; text-transform: uppercase; }
 .sched .ha { font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--blue); }
 .res { font-weight: 900; font-style: italic; }
-.res.w { color: var(--ok); } .res.l { color: var(--bad); }
+.res.w { color: var(--ok); } .res.l { color: var(--bad); } .res.d { color: inherit; }
 .tscroll { overflow-x: auto; }
 .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .player { background: var(--white); border: 1px solid var(--line); display: grid; align-content: start; }
@@ -1366,3 +1366,14 @@ html.kb-active, html.kb-active * { cursor: grabbing !important; user-select: non
 #hub .media-rm.armed { background: var(--bad); }
 @media (hover: none) { #hub .media-rm { opacity: 1; } }
 @media (max-width: 480px) { #hub .media-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } }
+
+/* 28 Dec 2026 QA fixes: side-menu headings, one-line email warning, tabs inside Inbox / Archive */
+#hub .rail nav .nav-h { margin: 14px 12px 4px; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--on-navy-soft); opacity: .7; }
+@media (max-width: 860px) { #hub .rail nav .nav-h { display: none; } }
+#hub .mail-line { margin: 0 0 18px; padding: 10px 14px; border-left: 3px solid var(--bad); background: var(--bad-bg); font-size: 14px; }
+#hub .mail-line a { margin-left: 8px; font-weight: 700; }
+#hub .sub-tabs { margin: 0 0 18px; }
+#hub .sub-tabs .count { font-size: 11px; font-weight: 700; background: var(--blue); color: var(--white); padding: 1px 6px; margin-left: 4px; }
+#hub .b-lines.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#hub .who .en-only { display: block; margin-top: 8px; font-size: 11px; color: var(--on-navy-soft); }
+.band .en-only { font-size: 14px; opacity: .8; }

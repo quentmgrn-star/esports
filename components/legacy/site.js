@@ -14,7 +14,7 @@ export function initSite(backend, tools) {
   // Pre-launch samples Quentin asked to keep visible until the site is approved (15/11/2026): the Off Track charity
   // run (events.js, keepVisible) and two "Example profile" alumni (ALUMNI below, preview). Set to false before go-live.
   var SHOW_PRELAUNCH_SAMPLES = true;
-  var GAMES = ALL_GAMES.filter(function (g) { return SHOW_EXAMPLES || !g.example; });
+  var GAMES = []; // built by buildGames(): games.js + the league schedules + the results typed in the Hub (one list for the whole site)
   var EVENTS = ALL_EVENTS.filter(function (e) { return SHOW_EXAMPLES || !e.example; });
   // Line icons (one stroke family, drawn as SVG): no glyph or emoji stand-ins.
   var ICONS = { left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6", down: "M12 4v12M6 11l6 6 6-6M5 20h14", x: "M6 6l12 12M18 6L6 18", out: "M7 17L17 7M9 7h8v8", bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0" };
@@ -85,11 +85,46 @@ export function initSite(backend, tools) {
   }
   // Home lists: upcoming = not started + 2 h yet (soonest first), results = played, scored or not (latest first).
   // Recomputed every minute, so a page left open moves a game to Results on its own.
+  // One game list for the home page, the Match day box, the full calendar and the match details:
+  // games.js, plus every league schedule (LEAGUE, as on the team pages), plus the results typed in the Hub.
+  // The same team on the same day is one game (games.js first, then the league page, then the Hub).
+  function buildGames() {
+    var out = ALL_GAMES.filter(function (g) { return SHOW_EXAMPLES || !g.example; }).map(function (g) { return Object.assign({}, g); });
+    function find(id, d) { return out.filter(function (x) { return x.team === id && x.date === d; })[0]; }
+    function label(t) { return t.sport + " · " + t.squad; }
+    Object.keys(LEAGUE).forEach(function (id) {
+      var L = liveLeague(id), t = team(id); if (!L || !L.games || !t) return;
+      L.games.forEach(function (g) {
+        var d = dayKey(g.date); if (!d) return;
+        var home = g.home === L.club, sc = g.score ? g.score[0] + "–" + g.score[1] : "", hit = find(id, d);
+        if (hit) { if (!hit.score && sc) hit.score = sc; return; }
+        out.push({ id: id + "-" + d, team: id, sport: label(t), date: d, time: g.time || "", home: home ? "Esade" : g.home, away: home ? g.away : "Esade", side: home ? "Home" : "Away", venue: g.venue || "", competition: L.league + (g.round ? " · " + g.round : ""), score: sc || undefined, example: false });
+      });
+    });
+    TEAMS.forEach(function (t) {
+      var L = LEAGUE[t.id];
+      teamResultsFor(t.id).forEach(function (r) {
+        var d = dayKey(r.date); if (!d || find(t.id, d)) return;
+        var sc = r.status === "Final" ? hubScore(r.score) : null, home = r.side !== "Away";
+        out.push({ id: "res-" + (r.id || t.id + d), team: t.id, sport: label(t), date: d, time: "", home: home ? "Esade" : r.opponent, away: home ? r.opponent : "Esade", side: home ? "Home" : "Away", venue: "", competition: r.competition || (L && !isLeagueResult(L, r) ? "Friendly" : ""), score: sc ? (home ? sc[0] + "–" + sc[1] : sc[1] + "–" + sc[0]) : undefined, example: false });
+      });
+    });
+    GAMES = out;
+  }
+  // "Match day" box on the home page: the next home game (else the next game), from the same list.
+  function matchDayBox(up) {
+    var box = document.querySelector(".fx-side"); if (!box) return;
+    var n = up.filter(function (g) { return g.side === "Home"; })[0] || up[0];
+    box.querySelector(".eyebrow").textContent = n ? n.sport.split(" · ")[0] + " · " + (n.side === "Home" ? "Home game" : "Away game") : "Match day";
+    box.querySelector("dl").innerHTML = n ? "<div><dt>When</dt><dd>" + esc(gShort(n)) + (n.time ? " · " + esc(n.time) : "") + "</dd></div><div><dt>Where</dt><dd>" + esc((n.venue || "To be confirmed").split(" · ")[0]) + "</dd></div><div><dt>Against</dt><dd>" + esc(n.side === "Home" ? n.away : n.home) + "</dd></div>" : "<div><dt>Next game</dt><dd>To be announced</dd></div>";
+  }
   function homeGames() {
+    buildGames();
     var up = GAMES.filter(function (g) { return !isOver(g); }).sort(function (a, b) { return startMs(a) - startMs(b); });
     var res = GAMES.filter(function (g) { return isOver(g); }).sort(function (a, b) { return startMs(b) - startMs(a); });
     if ($("list-up")) $("list-up").innerHTML = up.length ? up.slice(0, 5).map(gameRow).join("") : '<li class="muted">No upcoming games yet.</li>';
     if ($("list-res")) $("list-res").innerHTML = res.length ? res.slice(0, 5).map(gameRow).join("") : '<li class="muted">No results yet.</li>';
+    matchDayBox(up);
     var strip = $("next-strip"), n = up[0];
     if (strip) {
       strip.hidden = !n;
@@ -184,6 +219,7 @@ export function initSite(backend, tools) {
   var cal = { month: null, view: "month", team: "" };
   function calendarView() {
     var tk = madridYmd(0).split("-"), today = new Date(+tk[0], +tk[1] - 1, +tk[2]);
+    buildGames();
     if (!cal.month) {
       var next = GAMES.filter(function (g) { return !isOver(g); }).sort(function (a, b) { return startMs(a) - startMs(b); })[0];
       cal.month = next ? new Date(gDate(next).getFullYear(), gDate(next).getMonth(), 1) : new Date(today.getFullYear(), today.getMonth(), 1);
@@ -334,8 +370,8 @@ export function initSite(backend, tools) {
     if (admin) return true;
     var sc = captain && captain.scope;
     if (!sc) return false;
-    return !!(sc.exec || sc.viewer || (sc.heads || []).length || (sc.teams || []).length ||
-      (sc.assoc || []).some(function (x) { return x.department === "Operations" || x.department === "Partnerships"; }));
+    // /admin now only has Organisation, People & requests and Alumni profiles (the rest is in the Hub).
+    return !!(sc.exec || sc.viewer || (sc.heads || []).length);
   }
   function adminBar() {
     if (captain) return '<a class="admin-badge" href="#hub-overview" title="Signed in as ' + esc(captain.email) + ' · open the Hub"><i>' + esc(captain.label || "Member") + '</i><span>' + esc(captain.name || captain.email.split("@")[0]) + '</span></a>' +
@@ -360,14 +396,14 @@ export function initSite(backend, tools) {
     var u = state.user, html;
     // Far right of the top bar: members sign-in, or the signed-in admin indicator.
     $("member").innerHTML = admin || captain ? adminBar() : '<a class="member-signin" href="#signin" title="Captains, associates, Board and Student Council">Sign in</a>';
-    html = admin ? "" : '<a class="btn btn-blue" href="#apply-associate">Join</a>';
+    html = admin ? "" : '<a class="btn btn-blue" href="#join">Join us</a>'; // one button: play, coach or join the association (#join)
     $("acct").innerHTML = html;
   }
 
   // ================= Members (low-key, linked from the footer) =================
   // Public browsing never needs a login. This page is only for the people who run Esade Sports.
   function signinView() {
-    return '<section class="band"><div class="wrap"><h1 class="display">Members<br>area.</h1><p>For captains, Board members, associates and the Student Council: requests, decisions and follow-up in one place. Visitors don\u2019t need an account, everything public is open.</p></div></section>' +
+    return '<section class="band"><div class="wrap"><h1 class="display">Members<br>area.</h1><p>For captains, Board members, associates and the Student Council: requests, decisions and follow-up in one place. Visitors don\u2019t need an account, everything public is open.</p><p class="en-only">The members area and the Hub are in English only.</p></div></section>' +
       '<section class="signin"><div class="wrap">' + (admin || captain ? "" : membersOnly()) + '<div class="access">' +
       (admin || captain ? hubPicker() + (captain && !admin ? requestBlock() : "")
       : '<div class="acc"><p class="eyebrow">Captains · Board · Associates</p><strong>Sign in to the Hub</strong><p>Expenses and budgets, team updates, try-out applications, department tasks and reports for the Student Council.</p>' +
@@ -575,13 +611,28 @@ export function initSite(backend, tools) {
   // Score in the Hub is written Esade first ("56–37").
   function hubScore(x) { var m = String(x || "").match(/^\s*(\d+)\s*[-–—:]\s*(\d+)\s*$/); return m ? [+m[1], +m[2]] : null; }
   function dmyNum(d) { var p = String(d).split("/"); return +(p[2] + p[1] + p[0]) || 0; }
+  // Team names compared without case, spaces or dots ("EU BS" = "EUBS").
+  function teamKey(x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function leagueRow(L, name) { var n = teamKey(name); return n ? L.table.filter(function (r) { return teamKey(r[0]) === n; })[0] : undefined; }
+  function isLeagueResult(L, r) { return !!L && !/friendl/i.test(r.competition || "") && !!leagueRow(L, r.opponent); }
+  // W, D or L for Esade (us, them).
+  function wdl(us, them) { return us > them ? "W" : us < them ? "L" : "D"; }
   function liveLeague(id) {
     var L = LEAGUE[id]; if (!L) return L;
-    var res = teamResultsFor(id).filter(function (r) { return r.status === "Final" && hubScore(r.score); });
+    // Only league games count: the opponent must be a team of the league table, the competition must not say
+    // "friendly", and the game must be after the saved league page (older games are already in its table).
+    // The same game typed twice (same date and opponent) counts once. Other results show as friendlies.
+    var seen = {}, after = dmyNum(L.updated);
+    var res = teamResultsFor(id).filter(function (r) {
+      if (r.status !== "Final" || !hubScore(r.score) || !isLeagueResult(L, r)) return false;
+      var p = String(r.date).split("-"), k = r.date + "|" + teamKey(r.opponent);
+      if (p.length !== 3 || +(p[0] + p[1] + p[2]) <= after || seen[k]) return false;
+      seen[k] = 1; return true;
+    });
     if (!res.length) return L;
     var M = JSON.parse(JSON.stringify(L)), used = {}, pts = M.cols[0] === "Pts";
     M.games = M.games || [];
-    function row(name) { var n = String(name).trim().toLowerCase(); return M.table.filter(function (r) { return String(r[0]).trim().toLowerCase() === n; })[0]; }
+    function row(name) { return leagueRow(M, name); }
     function count(name, us, them) {
       var r = row(name); if (!r) return;
       if (pts) { r[1] += us > them ? 3 : us === them ? 1 : 0; r[2] += 1; r[3] += us - them; }
@@ -606,14 +657,14 @@ export function initSite(backend, tools) {
   function nextGame(L) { for (var i = 0; i < L.games.length; i++) if (!isOver(L.games[i])) return L.games[i]; return null; }
   function nextStrip(t) {
     var L = liveLeague(t.id), D = teamData(t), n = (L && L.games && nextGame(L)) || (D.next && !isOver(D.next) ? D.next : null);
-    if (!n) return '<section class="tnext"><div class="wrap"><p class="eyebrow">Next game</p><p class="vs" style="margin:0">Esade <b>vs</b> the next opponent</p><span class="when">Date to be confirmed by the captain</span></div></section>';
+    if (!n) return "";
     return '<section class="tnext"><div class="wrap"><p class="eyebrow">Next game · ' + n.round + '</p><p class="vs" style="margin:0">' + esc(n.home) + " <b>vs</b> " + esc(n.away) + '</p><span class="when">' + n.date + " · " + n.time + " · " + esc(n.venue) + "</span></div></section>";
   }
   function gamesTable(L, list) {
     return '<div class="tscroll"><table class="sched"><thead><tr><th>Date</th><th></th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>' +
       list.map(function (g) {
         var home = g.home === L.club, opp = home ? g.away : g.home, res = '<span class="muted">' + (isOver(g) ? "Result to be confirmed" : g.time) + "</span>";
-        if (g.score) { var us = home ? g.score[0] : g.score[1], them = home ? g.score[1] : g.score[0]; res = '<span class="res ' + (us > them ? "w" : "l") + '">' + (us > them ? "W" : "L") + " " + us + "–" + them + "</span>"; }
+        if (g.score) { var us = home ? g.score[0] : g.score[1], them = home ? g.score[1] : g.score[0]; var o = wdl(us, them); res = '<span class="res ' + o.toLowerCase() + '">' + o + " " + us + "–" + them + "</span>"; }
         return "<tr><td>" + g.date + '</td><td class="ha">' + (home ? "HOME" : "AWAY") + '</td><td class="opp">' + (home ? "vs " : "at ") + esc(opp) + "</td><td>" + esc(g.venue) + "</td><td>" + res + "</td></tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -680,30 +731,42 @@ export function initSite(backend, tools) {
     return '<div class="tscroll"><table class="sched stats"><thead><tr><th>Player</th>' + cols.map(function (c) { return '<th class="r">' + c + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") +
       '</tbody></table></div>';
   }
+  function resTag(score) { var sc = hubScore(score); if (!sc) return '<span class="res">' + esc(score) + "</span>"; var o = wdl(sc[0], sc[1]); return '<span class="res ' + o.toLowerCase() + '">' + o + " " + esc(score) + "</span>"; }
   // Results the captain added in the Hub (manual mode). Shown on the public page straight away in this demo; in production after approval.
   function captainResults(t) {
     var L = liveLeague(t.id), used = (L && L.hubUsed) || {};
     var list = teamResultsFor(t.id).filter(function (r) { return !used[r.id || r.date + r.opponent]; }).slice().reverse(); // the others are in the schedule and table
     if (!list.length) return "";
     return sec("t-capres", "Latest updates", "Added by the captain", '<div class="tscroll"><table class="sched"><thead><tr><th>Date</th><th></th><th>Opponent</th><th>Competition</th><th>Result</th></tr></thead><tbody>' +
-      list.map(function (r) { return "<tr><td>" + esc(r.date) + '</td><td class="ha">' + esc((r.side || "").toUpperCase()) + '</td><td class="opp">' + (r.side === "Away" ? "at " : "vs ") + esc(r.opponent) + "</td><td>" + esc(r.competition || "") + "</td><td>" + (r.status === "Final" ? '<span class="res">' + esc(r.score) + "</span>" : '<span class="muted">' + esc(r.status) + (r.score ? " · " + esc(r.score) : "") + "</span>") + "</td></tr>"; }).join("") + "</tbody></table></div>");
+      list.map(function (r) { return "<tr><td>" + esc(r.date) + '</td><td class="ha">' + esc((r.side || "").toUpperCase()) + '</td><td class="opp">' + (r.side === "Away" ? "at " : "vs ") + esc(r.opponent) + "</td><td>" + esc(r.competition || (L && !isLeagueResult(L, r) ? "Friendly" : "")) + "</td><td>" + (r.status === "Final" ? resTag(r.score)  : '<span class="muted">' + esc(r.status) + (r.score ? " · " + esc(r.score) : "") + "</span>") + "</td></tr>"; }).join("") + "</tbody></table></div>");
+  }
+  function teamHasData(t) {
+    var D = teamData(t), L = LEAGUE[t.id];
+    return !!(L || (D.roster || []).length || (D.schedule || []).length || D.next || teamResultsFor(t.id).length);
   }
   function teamView(t, tab) {
     var others = TEAMS.filter(function (x) { return x.sport === t.sport && x.id !== t.id; });
     var nAl = ALUMNI.filter(function (a) { return a.sports.indexOf(t.sport) > -1; }).length + REAL.filter(function (a) { return a.sports.indexOf(t.sport) > -1; }).length;
     var L = liveLeague(t.id), D = teamData(t), U = L ? usRow(L) : null;
+    // A team with no roster, schedule or results yet shows only Overview and Join (no empty "coming soon" tabs).
+    var empty = !teamHasData(t);
+    if (empty && tab !== "join") tab = "home";
     var moreOn = TEAM_MORE.some(function (x) { return x[0] === tab; });
-    var tabs = TEAM_TABS.map(function (x) { return '<a href="' + th(t, x[0]) + '"' + (x[0] === tab ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("") +
+    var tabs = empty ? TEAM_TABS.filter(function (x) { return x[0] === "home" || x[0] === "join"; }).map(function (x) { return '<a href="' + th(t, x[0]) + '"' + (x[0] === tab ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("") : TEAM_TABS.map(function (x) { return '<a href="' + th(t, x[0]) + '"' + (x[0] === tab ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("") +
       '<details class="more"><summary' + (moreOn ? ' class="on"' : "") + '>More +</summary><div class="more-menu">' +
       TEAM_MORE.map(function (x) { return '<a href="' + th(t, x[0]) + '">' + x[1] + "</a>"; }).join("") +
       '<a href="#alumni" data-sport="' + esc(t.sport) + '">Former players (Alumni)</a></div></details>';
+    if (empty) tabs = tabs.replace(/<details class="more">[\s\S]*$/, "");
     var head = '<section class="thero"><img class="thero-img" src="' + SPORT_IMAGES[t.sport] + '" alt=""><div class="wrap">' +
       '<nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Esade Sports</a><span>/</span><a href="#teams">Teams</a><span>/</span><span>' + esc(tLabel(t)) + "</span></nav>" +
       '<h1 class="display">' + esc(t.name) + ".<small>" + esc(tSquad(t)) + " · Season 2026–27</small></h1>" +
       (others.length ? '<div class="squads">' + others.map(function (o) { return '<a href="' + th(o, tab) + '">' + esc(tSquad(o)) + " →</a>"; }).join("") + "</div>" : "") +
       '</div></section><nav class="tabbar" aria-label="Team pages"><div class="wrap">' + tabs + "</div></nav>";
     var body = "";
-    if (tab === "home") {
+    if (tab === "home" && empty) {
+      body = sec("t-try", "Join the team", "Two ways in", joinBlock(t)) +
+        '<section class="tsec" id="t-alumni"><div class="alumni-strip"><p>' + "<strong>Played " + esc(t.sport.toLowerCase()) + " at Esade?</strong>Add your profile to the Alumni corner and stay in touch.</p>" + '<a class="btn btn-ghost-navy" href="#alumni" data-sport="' + esc(t.sport) + '">See ' + esc(t.sport.toLowerCase()) + " alumni</a></div></section>";
+    } else if (tab === "home") {
       body = captainResults(t) + (L ? sec("t-table", "League table", esc(L.league), leagueTable(L)) : sec("t-sched", "Latest results", '<a class="link-arrow" href="' + th(t, "schedule") + '">Full schedule →</a>', schedTable(t))) +
         sec("t-roster", "Roster", '<a class="link-arrow" href="' + th(t, "roster") + '">Full roster →</a>', rosterCards(t, 5)) +
         '<div class="tgrid">' + sec("t-news", "News", '<a class="link-arrow" href="' + th(t, "news") + '">All news →</a>', newsList(t, 2)) +
@@ -746,7 +809,7 @@ export function initSite(backend, tools) {
       (facts.length ? '<dl class="tfacts">' + facts.map(function (f) { return "<div><dt>" + f[0] + "</dt><dd>" + (f[2] ? '<a href="' + esc(f[2]) + '"' + (f[2].indexOf("http") === 0 ? ' target="_blank" rel="noopener"' : "") + ">" + esc(f[1]) + "</a>" : esc(f[1])) + "</dd></div>"; }).join("") + "</dl>" : "") +
       (info.leagueUrl && !info.league ? '<a class="link-arrow" href="' + esc(info.leagueUrl) + '" target="_blank" rel="noopener">League page →</a>' : "") + "</div>" : "";
     var exNote = L ? "" : SHOW_EXAMPLES ? '<p class="exnote"><b>Example data</b> <span>Names, results and stats on this page are examples for the presentation. The captain replaces them with the real roster and results.</span></p>' : '<p class="exnote"><b>Season 2026–27</b> <span>The squad, schedule and results are coming soon: the captain adds them during the season.</span></p>';
-    return head + nextStrip(t) + '<section class="tbody"><div class="wrap">' + exNote + about + body + "</div></section>";
+    return head + (empty ? "" : nextStrip(t)) + '<section class="tbody"><div class="wrap">' + exNote + about + body + "</div></section>";
   }
   function staffList(t) {
     var D = t && teamData(t), L = t && LEAGUE[t.id], s = D.staff || {};
@@ -1095,7 +1158,7 @@ export function initSite(backend, tools) {
   function privacyView() {
     var items = [
       ["What we collect", "Only what each form needs: your name, email and phone for try-outs and applications, and the profile fields you choose to fill in as an alumnus. LinkedIn, photo and extra internships are optional."],
-      ["Who sees it", "Try-out and coaching applications go to the team captain. Association applications go to the Board and the relevant department Heads. Your alumni contact details are shown only to other alumni, and only if you tick the consent box."],
+      ["Who sees it", "Try-out and coaching applications go to the team captain. Association applications go to the Board and the relevant department Heads. Alumni profiles are shown on the website only after an admin approves them and only if you tick the consent box, and never with your email or phone: only the admins see those."],
       ["Files", "CVs, motivation videos and expense receipts are kept in private storage, never on a public page."],
       ["How long we keep it", "Applications are deleted after the recruitment cycle. Former members can ask us to remove their profile at any time."],
       ["Your rights", "You can see, correct, export or delete your data. Write to esadesports@alumni.esade.edu and we reply within 30 days."],
@@ -1254,7 +1317,7 @@ export function initSite(backend, tools) {
   function teamsText(ids) { return (ids || []).map(function (id) { var t = team(id); return t ? tLabel(t) : id; }).join(", "); }
   function viewLabel(u) {
     return u.role === "admin" ? "Admin · full access" : u.role === "exec" ? "President / Vice-president · everything" : u.role === "head" ? "Head of " + deptName(u.dept) + " · every team" :
-      u.role === "associate" ? "Associate · " + deptName(u.dept) + " · " + teamsText(u.teams) : u.role === "captain" ? "Captain · " + teamsText(u.teams) : "Eva Morta · Student Council · view only";
+      u.role === "associate" ? "Associate · " + deptName(u.dept) + " · " + teamsText(u.teams) : u.role === "captain" ? (u.vice ? "Vice-captain · " : "Captain · ") + teamsText(u.teams) : "Eva Morta · Student Council · view only";
   }
   // Views a signed-in person may open. Admins can preview every view; others only their own role(s).
   function allowedViews() {
@@ -1290,14 +1353,17 @@ export function initSite(backend, tools) {
     ["assoc-par", "3 · Associate: Partnerships, Basketball Women", { role: "associate", dept: "par", teams: ["basketball-women"] }],
     ["assoc-it", "3 · Associate: IT", { role: "associate", dept: "it", teams: ["basketball-women"] }],
     ["captain", "4 · Captain: Basketball Men", { role: "captain", teams: ["basketball-men"] }],
+    ["vicecaptain", "4 · Vice-captain: Basketball Men (same access as the captain)", { role: "captain", teams: ["basketball-men"], vice: true }],
     ["viewer", "Student Council (Eva Morta), view only", { role: "viewer" }],
     ["admin", "Admin (back to full access)", { role: "admin" }]
   ];
-  function demoKey(u) { var k = ""; DEMO.forEach(function (d) { if (d[2] && d[2].role === u.role && d[2].dept === u.dept && (d[2].teams || []).join() === (u.teams || []).join()) k = d[0]; }); return k; }
+  function demoKey(u) { var k = ""; DEMO.forEach(function (d) { if (d[2] && d[2].role === u.role && d[2].dept === u.dept && (d[2].teams || []).join() === (u.teams || []).join() && !!d[2].vice === !!u.vice) k = d[0]; }); return k; }
   function demoBar(u) {
     var k = demoKey(u);
-    return '<div class="banner demo"><b>Prototype demo</b><span>Viewing as <strong>' + esc(viewLabel(u)) + "</strong>" + (live() ? " (preview: the shared data, shown as that role would see it)" : " (example data)") + ".</span>" +
+    // One bar for admins: "Demo as" (see the Hub as a role) and "Open a team" (captain pages) side by side.
+    return '<div class="banner demo"><b>Demo</b><span>Viewing as <strong>' + esc(viewLabel(u)) + "</strong>" + (live() ? " (the shared data, as that role sees it)" : " (example data)") + ".</span>" +
       '<label class="demo-as">Demo as<select id="demo-as">' + (k ? "" : '<option value="" selected>Custom view</option>') + DEMO.map(function (d) { return '<option value="' + d[0] + '"' + (d[0] === k ? " selected" : "") + ">" + esc(d[1]) + "</option>"; }).join("") + "</select></label>" +
+      (opensAnyTeam() ? teamSelect(u) : "") +
       (u.role !== "admin" ? '<button type="button" class="btn sm" data-demo="admin">Back to admin</button>' : "") + "</div>";
   }
   function setDemo(key) {
@@ -1315,11 +1381,15 @@ export function initSite(backend, tools) {
   function teamEditor() { return !!admin || !!(captain && captain.scope && captain.scope.exec); }
   function opensAnyTeam() { return teamEditor() || !!(captain && captain.scope && captain.scope.viewer); }
   function onTeamPages(u) { return u.role === "captain" && (u.teams || []).length === 1 && (teamEditor() || (!!u.ro && opensAnyTeam())); }
+  function teamSelect(u) {
+    var cur = onTeamPages(u) ? u.teams[0] : "", t = cur ? team(cur) : null;
+    return '<label class="demo-as">' + (t ? "Switch team" : "Open a team") + '<select id="team-as">' + (t ? "" : '<option value="" selected>Choose a team…</option>') +
+      TEAMS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(tLabel(x)) + "</option>"; }).join("") + "</select></label>";
+  }
   function teamBar(u) {
     if (!opensAnyTeam()) return "";
-    var cur = onTeamPages(u) ? u.teams[0] : "", t = cur ? team(cur) : null;
-    var sel = '<label class="demo-as">' + (t ? "Switch team" : "Open a team") + '<select id="team-as">' + (t ? "" : '<option value="" selected>Choose a team…</option>') +
-      TEAMS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(tLabel(x)) + "</option>"; }).join("") + "</select></label>";
+    var cur = onTeamPages(u) ? u.teams[0] : "", t = cur ? team(cur) : null, sel = teamSelect(u);
+    if (!t && admin) return ""; // admins pick a team in the Demo bar
     return t
       ? '<div class="banner demo team-bar on"><b>Captain pages</b><span>You are on the captain pages of <strong>' + esc(tLabel(t)) + "</strong>, as its captain sees them. " + (u.ro ? "View only: you can read everything here." : "You can read and change everything here.") + "</span>" + sel + '<button type="button" class="btn sm" data-team-exit>Back to my view</button></div>'
       : '<div class="banner demo team-bar"><b>Captain pages</b><span>Open any team’s captain pages: My team, roster, tournament, handover, ideas and expenses.</span>' + sel + "</div>";
@@ -1338,7 +1408,8 @@ export function initSite(backend, tools) {
     if (opensAnyTeam() && u.role === "captain" && (u.teams || []).length === 1 && team(u.teams[0]) && (teamEditor() || u.ro)) return true;
     return allowedViews().some(function (v) { return v.role === u.role && v.dept === u.dept && (v.teams || []).join() === (u.teams || []).join(); });
   }
-  function totals(id) { var o = { paid: 0, pending: 0 }; allExp().forEach(function (e) { if (e.team !== id) return; if (e.status === "paid") o.paid += e.amount; else if (e.status !== "rejected") o.pending += e.amount; }); return o; }
+  // pending = toValidate (requested) + toPay (validated by Finance, not paid yet).
+  function totals(id) { var o = { paid: 0, pending: 0, toValidate: 0, toPay: 0 }; allExp().forEach(function (e) { if (e.team !== id) return; if (e.status === "paid") o.paid += e.amount; else if (e.status !== "rejected") { o.pending += e.amount; if (e.status === "validated") o.toPay += e.amount; else o.toValidate += e.amount; } }); return o; }
   function captainForTeam(id) {
     if (live()) { var row = ((LIVE.people || {}).teams || []).filter(function (x) { return x.id === id; })[0], c = row && (row.captains.filter(function (x) { return !x.vice; })[0] || row.captains[0]); return c ? { first: c.name || c.email, last: "", email: c.email, team: id, role: "Captain", active: true } : null; }
     for (var i = 0; i < state.captains.length; i++) if (state.captains[i].team === id && state.captains[i].active && state.captains[i].role === "Captain") return state.captains[i]; return null; }
@@ -1372,21 +1443,40 @@ export function initSite(backend, tools) {
   }
   function loadResults() {
     if (!backend || !backend.listResults) return;
-    Promise.resolve(backend.listResults()).then(function (rows) { PUBLIC_RESULTS = rows || []; var h = location.hash.slice(1); if (h.indexOf("team-") === 0) render(); }, console.error);
+    Promise.resolve(backend.listResults()).then(function (rows) { PUBLIC_RESULTS = rows || []; homeGames(); var h = location.hash.slice(1); if (h.indexOf("team-") === 0 || h === "calendar") render(); }, console.error);
   }
   function pill(map, k) { return '<span class="pill ' + map[k][0] + '">' + map[k][1] + "</span>"; }
   function stat(k, v, s) { return '<div class="stat"><p class="eyebrow">' + k + '</p><span class="v num">' + v + "</span><small>" + s + "</small></div>"; }
-  var HUBV = [["hub-overview", "Overview"], ["hub-chat", "Chat"], ["hub-teams", "Teams"], ["hub-tournament", "Tournament"], ["hub-handover", "Team handover"], ["hub-contracts", "Contracts"], ["hub-applications", "Sports applications"], ["hub-assoc-apps", "Association applications"], ["hub-messages", "Contact messages"], ["hub-captains", "Captains"], ["hub-people", "Add people"], ["hub-ideas", "Ideas & logistics"], ["hub-expenses", "Expenses ledger"], ["hub-partners", "Partnerships"], ["hub-departments", "Departments"], ["hub-goals", "Goals"], ["hub-history", "History"], ["hub-report", "Reports"]];
+  // Side menu, grouped under headings. Old pages still open: they now live inside Inbox, People and Archive (HUB_ALIAS).
+  var HUBV = [["hub-overview", "Overview", ""], ["hub-chat", "Chat", ""], ["hub-inbox", "Inbox", ""],
+    ["hub-teams", "Teams", "Teams"], ["hub-tournament", "Tournament", "Teams"], ["hub-handover", "Team handover", "Teams"],
+    ["hub-departments", "Departments", "Work"], ["hub-ideas", "Ideas & logistics", "Work"], ["hub-expenses", "Expenses ledger", "Work"], ["hub-partners", "Partnerships", "Work"], ["hub-goals", "Goals", "Work"],
+    ["hub-history", "Archive", "Records"], ["hub-report", "Reports", "Records"], ["hub-people", "People", "Records"]];
+  var HUB_ALIAS = { "hub-applications": ["hub-inbox", "inboxTab", "sports"], "hub-assoc-apps": ["hub-inbox", "inboxTab", "assoc"], "hub-messages": ["hub-inbox", "inboxTab", "contact"],
+    "hub-captains": ["hub-people", null, null], "hub-contracts": ["hub-history", "archTab", "contracts"] };
+  function isIT() { var u = hv(); return (u.role === "head" || u.role === "associate") && u.dept === "it"; }
+  function canInbox() { return can("applications") || can("board") || (live() && seesMail()); }
+  function navVisible(id) {
+    return id === "hub-expenses" ? can("expenses") && !isIT() : id === "hub-departments" ? can("depts") : id === "hub-report" ? can("reports") : id === "hub-ideas" ? can("ideas") :
+      id === "hub-partners" ? can("partners") : id === "hub-goals" ? can("goals") : id === "hub-inbox" ? canInbox() : id === "hub-chat" ? can("chat") :
+      id === "hub-tournament" ? can("tournament") && !isIT() : id === "hub-people" ? can("people") || can("captains") : true;
+  }
+  function inboxCount() { return (can("applications") ? tryoutCount() : 0) + (can("board") && live() ? newMsgCount() + newAppCount() : 0); }
 
   function hubShell(view, inner) {
     var partnerBadge = ((LIVE.inbox || {}).inquiries || 0) + partnerDueCount(), taskBadge = hRO() ? 0 : newTaskCount();
     var pending = visExp().filter(canDecideE).length, newIdeas = can("ideas") ? visIdeas().filter(function (i) { return (i.status === "new" && canRunIdea(i)) || canApproveIdea(i) || canCommIdea(i); }).length : 0;
-    var nav = HUBV.filter(function (v) { return (v[0] !== "hub-expenses" || can("expenses")) && (v[0] !== "hub-departments" || can("depts")) && (v[0] !== "hub-report" || can("reports")) && (v[0] !== "hub-captains" || can("captains")) && (v[0] !== "hub-applications" || can("applications")) && (v[0] !== "hub-ideas" || can("ideas")) && (v[0] !== "hub-partners" || can("partners")) && (v[0] !== "hub-goals" || can("goals")) && ((v[0] !== "hub-messages" && v[0] !== "hub-assoc-apps") || can("board")) && (v[0] !== "hub-chat" || can("chat")) && (v[0] !== "hub-tournament" || can("tournament")) && (v[0] !== "hub-people" || can("people")); }).map(function (v) {
-      return '<a href="#' + v[0] + '"' + (v[0] === view ? ' aria-current="page"' : "") + ">" + (v[0] === "hub-teams" && !can("all") ? "My team" : v[1]) + (v[0] === "hub-expenses" && pending ? '<span class="count num">' + pending + "</span>" : "") + (v[0] === "hub-overview" && unreadCount() ? '<span class="count num" title="New notifications">' + unreadCount() + "</span>" : "") + (v[0] === "hub-ideas" && newIdeas ? '<span class="count num">' + newIdeas + "</span>" : "") + (v[0] === "hub-applications" && tryoutCount() ? '<span class="count num">' + tryoutCount() + "</span>" : "") + (v[0] === "hub-chat" && chatUnread() ? '<span class="count num" title="Unread chat messages">' + chatUnread() + "</span>" : "") + (v[0] === "hub-messages" && newMsgCount() ? '<span class="count num" title="New messages">' + newMsgCount() + "</span>" : "") + (v[0] === "hub-assoc-apps" && newAppCount() ? '<span class="count num" title="New applications">' + newAppCount() + "</span>" : "") + (v[0] === "hub-partners" && partnerBadge ? '<span class="count num" title="New partner inquiries and follow-ups due this week">' + partnerBadge + "</span>" : "") + (v[0] === "hub-departments" && taskBadge ? '<span class="count num" title="New tasks assigned to you">' + taskBadge + "</span>" : "") + (v[0] === "hub-tournament" && tnBadge() ? '<span class="count num" title="Players without an answer">' + tnBadge() + "</span>" : "") + "</a>";
+    // View-only accounts get no count badges (nothing for them to act on).
+    var ro = hRO(), badge = function (n, title) { return n && !ro ? '<span class="count num"' + (title ? ' title="' + title + '"' : "") + ">" + n + "</span>" : ""; }, grp = null;
+    var nav = HUBV.filter(function (v) { return navVisible(v[0]); }).map(function (v) {
+      var h = v[2] !== grp ? (grp = v[2], v[2] ? '<p class="nav-h">' + v[2] + "</p>" : "") : "";
+      var n = v[0] === "hub-expenses" ? badge(pending) : v[0] === "hub-overview" ? badge(unreadCount(), "New notifications") : v[0] === "hub-ideas" ? badge(newIdeas) : v[0] === "hub-inbox" ? badge(inboxCount(), "New sign-ups, applications and messages") :
+        v[0] === "hub-chat" ? badge(chatUnread(), "Unread chat messages") : v[0] === "hub-partners" ? badge(partnerBadge, "New partner inquiries and follow-ups due this week") : v[0] === "hub-departments" ? badge(taskBadge, "New tasks assigned to you") : v[0] === "hub-tournament" ? badge(tnBadge(), "Players without an answer") : "";
+      return h + '<a href="#' + v[0] + '"' + (v[0] === view ? ' aria-current="page"' : "") + ">" + (v[0] === "hub-teams" && !can("all") ? "My team" : v[1]) + n + "</a>";
     }).join("") + adminNavLink();
     var u = state.user, me = admin || captain, multi = !!admin || allowedViews().length > 1;
     return '<div class="app"><aside class="rail"><div class="top"><a class="lock" href="#home" aria-label="Back to Esade Sports home">' + mono(38) + '<span>ESADE SPORTS<br>HUB</span></a><div class="history" aria-label="Page navigation"><button type="button" data-history="back" aria-label="Go back">' + ico("left") + '</button><button type="button" data-history="forward" aria-label="Go forward">' + ico("right") + '</button>' + (live() ? bellHtml() : "") + '</div>' +
-      '<div class="who"><p class="eyebrow">Signed in' + (admin ? " as admin" : "") + '</p><strong>' + esc(me.email) + "</strong><small>Viewing as " + esc(viewLabel(u)) + (hRO() ? " · read-only" : "") + "</small>" + (multi ? '<a class="back-site" href="#signin">Change view</a>' : "") + (membersAreaUseful() ? '<a class="back-site" href="/admin">Requests &amp; applications</a>' : "") + '<a class="back-site" href="#home">← Public site</a><button type="button" data-signout>Sign out</button>' + langSwitch() + '</div></div>' +
+      '<div class="who"><p class="eyebrow">Signed in' + (admin ? " as admin" : "") + '</p><strong>' + esc(me.email) + "</strong><small>Viewing as " + esc(viewLabel(u)) + (hRO() ? " · read-only" : "") + "</small>" + (multi ? '<a class="back-site" href="#signin">Change view</a>' : "") + (membersAreaUseful() ? '<a class="back-site" href="/admin#people">People &amp; requests</a>' : "") + '<a class="back-site" href="#home">← Public site</a><button type="button" data-signout>Sign out</button><small class="muted en-only">The Hub is in English only.</small></div></div>' +
       '<nav aria-label="Hub">' + nav + "</nav></aside>" +
       '<main class="main">' + teamBar(u) + (onTeamPages(u) ? activityPanel(u.teams[0]) : "") + (admin && !onTeamPages(u) ? demoBar(u) : admin || opensAnyTeam() || live() ? "" : '<div class="banner"><b>Prototype</b><span>Example figures and tasks, saved in this browser only.</span></div>') + inner + "</main></div>";
   }
@@ -1395,7 +1485,7 @@ export function initSite(backend, tools) {
   // shown only while viewing as Admin or as President / Vice-president. /admin checks access again in Convex.
   function adminNavLink() {
     var u = state.user || {}, sc = (captain && captain.scope) || {}, real = !!admin || !!sc.exec;
-    if (real && (u.role === "admin" || u.role === "exec")) return '<a href="/admin" class="nav-admin">Admin: applications &amp; requests</a>';
+    if (real && (u.role === "admin" || u.role === "exec")) return '<a href="/admin" class="nav-admin">Admin: organisation &amp; people</a>';
     return "";
   }
   // People responsible for a team in each department (captain view, team detail).
@@ -1434,8 +1524,7 @@ export function initSite(backend, tools) {
     }).join("");
     return '<section class="panel budgets"><div class="panel-head"><h2>Department budgets' + (ts.length === 1 ? " · " + esc(tLabel(ts[0])) : "") + '</h2>' + (live() ? "" : '<span class="pill">Example split 70 / 30</span>') + '</div>' +
       '<p class="lead-note">Each team\'s budget is split between <b>Operations</b> and <b>Marketing</b>, the two departments that spend it. <b>Finance does not spend it.</b> Finance allocates the budgets and approves or rejects each request, once Esade\'s finance office has accepted it.</p>' +
-      '<div class="grid-4 b-lines">' + stat("Team budgets", EUR.format(tot.ops + tot.med), ts.length + " team" + (ts.length === 1 ? "" : "s") + " · allocated by Finance") + stat("Operations", EUR.format(tot.ops), EUR.format(tot.uo) + " used · kit, facilities, travel") + stat("Marketing", EUR.format(tot.med), EUR.format(tot.um) + " used · media, promotion, events") +
-        stat("Waiting for a decision", EUR.format(visExp().filter(function (e) { return e.status === "requested" && ts.some(function (t) { return t.id === e.team; }); }).reduce(function (n, e) { return n + e.amount; }, 0)), "Esade, then Finance") + "</div>" +
+      '<div class="grid-2 b-lines">' + stat("Operations", EUR.format(tot.ops), EUR.format(tot.uo) + " used · kit, facilities, travel") + stat("Marketing", EUR.format(tot.med), EUR.format(tot.um) + " used · media, promotion, events") + "</div>" +
       (ts.length > 1 ? '<details class="b-teams"><summary>Split for each team</summary><div class="table-wrap"><table class="budget-t"><thead><tr><th>Team</th><th class="r">Total</th><th class="r">Operations</th><th class="r">Marketing</th></tr></thead><tbody>' + rows + "</tbody></table></div></details>" : "") + "</section>";
   }
   // Task updates the person may see (the server already filters; this also covers the admin's "Demo as" views).
@@ -1474,12 +1563,13 @@ export function initSite(backend, tools) {
     if (cur === "ops") visTeams().forEach(function (t) { var i = teamInfoFor(t.id); if (okUrl(i.leagueUrl)) auto.push({ title: "League page · " + tLabel(t), url: i.leagueUrl, note: i.league || "Saved by the captain in Team handover" }); });
     var saved = savedLinks(cur), edit = canLinks(cur), have = auto.concat(saved).map(function (l) { return l.title.toLowerCase(); }).join("|");
     var todo = (LINK_HINTS[cur] || []).filter(function (h) { return have.indexOf(h.toLowerCase().split(" ")[0]) < 0; });
+    if (ids.length === 1 && !edit && !auto.length && !saved.length) return ""; // nothing to show: no empty "Not added yet" list
     function li(l, del) { return '<li><a href="' + esc(okUrl(l.url)) + '" target="_blank" rel="noopener">' + esc(l.title) + " " + ico("out") + "</a>" + (l.note ? '<small class="muted">' + esc(l.note) + "</small>" : "") + (del ? '<button type="button" class="btn sm ghost" data-link-del="' + esc(String(l.id)) + '" aria-label="Remove ' + esc(l.title) + '">' + ico("x") + "</button>" : "") + "</li>"; }
     return '<section class="panel links-panel"><div class="panel-head"><h2>Main links' + (ids.length === 1 ? " · " + esc(deptName(cur)) : "") + "</h2></div>" +
       (ids.length > 1 ? '<div class="chips" role="group" aria-label="Department">' + ids.map(function (id) { return '<button class="chip" data-links-dept="' + id + '" aria-pressed="' + (id === cur) + '">' + esc(id === "med" ? "Marketing" : deptName(id)) + "</button>"; }).join("") + "</div>" : "") +
       (cur === "it" ? '<p class="lead-note">To change the website: edit the code on GitHub (branch <b>main</b>). Vercel publishes it in a few minutes and updates the Convex database at the same time.</p>' : "") +
       '<ul class="link-list">' + auto.map(function (l) { return li(l, false); }).join("") + saved.map(function (l) { return li(l, edit); }).join("") +
-      todo.map(function (h) { return '<li class="ph"><span>' + esc(h) + '</span><small class="muted">Not added yet' + (edit ? "" : ": ask the head of the department") + "</small></li>"; }).join("") + "</ul>" +
+      "</ul>" + (auto.length + saved.length ? "" : '<p class="empty">No links yet.' + (edit ? " Add the ones your department uses most." : "") + "</p>") +
       (edit ? '<form class="link-form" id="link-form" data-dept="' + cur + '"><input name="title" maxlength="80" placeholder="Name, e.g. ' + esc(todo[0] || "Shared folder") + '" aria-label="Link name" required><input name="url" inputmode="url" placeholder="https://…" aria-label="Address" required><input name="note" maxlength="200" placeholder="Note (optional)" aria-label="Note"><button class="btn sm solid" type="submit">Add link</button></form>' : "") + "</section>";
   }
   // Head of Operations (and Operations associates): what to organise, team by team.
@@ -1559,15 +1649,15 @@ export function initSite(backend, tools) {
   function waitingItems() {
     if (hRO()) return [];
     var u = hv(), ib = live() ? LIVE.inbox || {} : {}, items = [];
-    function add(n, text, href) { if (n) items.push({ n: n, text: text, href: href }); }
+    function add(n, text, href, decide) { if (n) items.push({ n: n, text: text, href: href, decide: !!decide }); }
     var exD = visExp().filter(canDecideE).length, exP = visExp().filter(canPayE).length;
     var ideas = can("ideas") ? visIdeas().filter(function (i) { return (i.status === "new" && canRunIdea(i)) || canApproveIdea(i) || canCommIdea(i); }).length : 0;
-    add(exD, exD === 1 ? "expense request to decide" : "expense requests to decide", "#hub-expenses");
-    add(exP, exP === 1 ? "validated expense to pay" : "validated expenses to pay", "#hub-expenses");
-    add(ideas, ideas === 1 ? "captain idea waiting for you" : "captain ideas waiting for you", "#hub-ideas");
+    add(exD, exD === 1 ? "expense request to decide" : "expense requests to decide", "#hub-expenses", true);
+    add(exP, exP === 1 ? "validated expense to pay" : "validated expenses to pay", "#hub-expenses", true);
+    add(ideas, ideas === 1 ? "captain idea waiting for you" : "captain ideas waiting for you", "#hub-ideas", true);
     var approver = u.role === "admin" || u.role === "exec" || u.role === "head";
-    if (approver) add(ib.requests, ib.requests === 1 ? "access request to approve (associate or captain)" : "access requests to approve (associates or captains)", "/admin");
-    if (approver) add(ib.applications, ib.applications === 1 ? "new application to join your department" : "new applications to join your department", "#hub-assoc-apps");
+    if (approver) add(ib.requests, ib.requests === 1 ? "access request to approve (associate or captain)" : "access requests to approve (associates or captains)", "/admin#people", true);
+    if (approver) add(ib.applications, ib.applications === 1 ? "new application to join your department" : "new applications to join your department", "#hub-assoc-apps", true);
     if (approver) add(ib.messages, ib.messages === 1 ? "new message from the website" : "new messages from the website", "#hub-messages");
     // Only for people who can open Sports applications (Operations, captains, Board), counted for the current view.
     if (can("applications")) { var tc = tryoutCount(); add(tc, tc === 1 ? "new try-out or coach sign-up" : "new try-out or coach sign-ups", "#hub-applications"); }
@@ -1576,7 +1666,7 @@ export function initSite(backend, tools) {
       add(ib.inquiries, ib.inquiries === 1 ? "new partner inquiry from the website" : "new partner inquiries from the website", "#hub-partners");
       add(soon, soon === 1 ? "partner follow-up due this week" : "partner follow-ups due this week", "#hub-partners");
     }
-    if (u.role === "head" && live()) { var d0 = DEPTS.filter(function (d) { return d.id === u.dept; })[0], un = d0 ? deptTasks(d0).filter(function (t) { return t.status !== "done" && !t.owner; }).length : 0; add(un, un === 1 ? "open task with nobody assigned" : "open tasks with nobody assigned", "#hub-departments"); }
+    if (u.role === "head" && live()) { var d0 = DEPTS.filter(function (d) { return d.id === u.dept; })[0], un = d0 ? deptTasks(d0).filter(function (t) { return t.status !== "done" && !t.owner; }).length : 0; add(un, un === 1 ? "open task with nobody assigned" : "open tasks with nobody assigned", "#hub-departments", true); }
     return items;
   }
   // Tasks assigned to me that I have not started yet (they leave the count once set to "In progress").
@@ -1630,13 +1720,13 @@ export function initSite(backend, tools) {
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && bellOpen) { bellOpen = false; var m = $("bell-menu"); if (m) m.hidden = true; var b = hub.querySelector("[data-bell]"); if (b) { b.setAttribute("aria-expanded", "false"); b.focus(); } } });
   function todoPanel() {
     if (hRO()) return "";
-    var u = hv(), items = waitingItems().map(function (x) { return '<li><a href="' + x.href + '"><b class="num">' + x.n + "</b><span>" + x.text + "</span>" + ico("right") + "</a></li>"; });
+    var u = hv(), items = waitingItems().filter(function (x) { return x.decide; }).map(function (x) { return '<li><a href="' + x.href + '"><b class="num">' + x.n + "</b><span>" + x.text + "</span>" + ico("right") + "</a></li>"; });
     var mine = myOpenTasks(), assoc = u.role === "associate";
-    var title = assoc ? "My week" : u.role === "head" ? "Needs your approval" : "Waiting for you";
-    var sub = assoc ? '<p class="muted" style="margin:0 0 8px;font-size:13px">Your teams: ' + esc(teamsText(u.teams) || "none yet") + " · " + esc(deptName(u.dept)) + "</p>" : "";
+    var title = "To do"; // same name for every role
+    var sub = assoc ? '<p class="muted" style="margin:0 0 8px;font-size:13px">Department: ' + esc(deptName(u.dept)) + " · Teams: " + esc(teamsText(u.teams) || "none yet") + "</p>" : "";
     var tasks = mine.length ? '<h3 class="sub-h">My tasks</h3><ul class="tasks">' + mine.slice(0, 6).map(function (x) { return taskRowBase(x.t, x.d.id).replace("<li>", '<li><small class="muted dept-tag">' + esc(x.d.name) + "</small>"); }).join("") + "</ul>" : "";
-    return '<section class="panel todo"><div class="panel-head"><h2>' + title + "</h2>" + (items.length ? '<span class="pill warn">' + pl(items.length, "thing", "things") + " to do</span>" : '<span class="pill ok">All clear</span>') + "</div>" + sub +
-      (items.length ? '<ul class="todo-list">' + items.join("") + "</ul>" : '<p class="empty">Nothing is waiting for you right now.</p>') + tasks + "</section>";
+    return '<section class="panel todo"><div class="panel-head"><h2>' + title + "</h2>" + (items.length ? '<span class="pill warn">' + pl(items.length, "decision", "decisions") + "</span>" : '<span class="pill ok">All clear</span>') + "</div>" + sub +
+      (items.length ? '<ul class="todo-list">' + items.join("") + "</ul>" : '<p class="empty">Nothing needs your decision right now. New messages and sign-ups are counted on the bell and in the menu.</p>') + tasks + "</section>";
   }
 
   // ---- Partnerships tracker (sponsors and partners, from first contact to signed) ---------------
@@ -1727,7 +1817,6 @@ export function initSite(backend, tools) {
     var head = '<div class="ph-head"><div><h1 class="display">Contact messages.</h1><p>Only the messages sent through the contact form on the website (your internal conversations are in Chat). Click a message to read it in full and reply: the reply is emailed to the sender and the message moves to Sent.</p></div></div>';
     if (!live()) return head + '<section class="panel"><p class="empty">Messages show once you are signed in.</p></section>';
     if (LIVE.messages == null) return head + '<section class="panel"><p class="empty">Loading…</p></section>';
-    head += mailWarnPanel(["contact"]);
     var all = visMsgs(), f = state.mFilter || "all", rows = all.filter(function (m) { return f === "all" || m.status === f; });
     var cnt = function (k) { return all.filter(function (m) { return m.status === k; }).length; };
     var open = all.filter(function (m) { return m._id === state.msgOpen; })[0];
@@ -1775,7 +1864,12 @@ export function initSite(backend, tools) {
   function mailFailPill(x) { return seesMail() && x && x.confirmEmail && x.confirmEmail !== "sent" ? ' <span class="pill bad" title="' + esc(x.confirmEmail) + '">Email not sent</span>' : ""; }
   // cats: only these kinds of forms (e.g. ["partner"] on the Partnerships tab); none = all (Overview).
   // Convex returns them only to admins, President, VPs and IT; seesMail() also hides them when an admin uses "Demo as".
-  function mailWarnPanel(cats) {
+  function mailWarnLine() {
+    if (!live() || !seesMail()) return "";
+    var n = (LIVE.emailProblems || []).filter(function (r) { return !r.handledBy; }).length;
+    return n ? '<p class="mail-line" role="alert"><b>' + n + " email" + (n === 1 ? "" : "s") + ' not sent</b> <a href="#hub-inbox" data-inbox-tab="emails">See the list →</a></p>' : "";
+  }
+  function mailWarnPanel(cats, full) {
     var all = (LIVE.emailProblems || []).filter(function (r) { return !cats || cats.indexOf(r.cat) > -1; });
     if (!live() || !all.length || !seesMail()) return "";
     var rows = all.filter(function (r) { return !r.handledBy; }), done = all.filter(function (r) { return r.handledBy; }), ro = hRO();
@@ -1785,11 +1879,20 @@ export function initSite(backend, tools) {
     if (!rows.length) return '<section class="panel">' + '<p class="muted" style="margin:0">Every email problem here has been handled.</p>' + doneList + "</section>";
     return '<section class="panel" role="alert"><div class="panel-head"><h2>Email not sent to ' + rows.length + (rows.length === 1 ? " person" : " people") + '</h2><span class="pill bad">Check</span></div>' +
       '<p class="muted" style="margin:0 0 10px">These forms were saved, but the person did not get their confirmation email. Write to them by hand, then click \u201cI wrote to them\u201d so the others know. \u201cResend\u201d only works once a sending domain is verified in Resend.</p>' +
-      '<div class="table-wrap"><table><tbody>' + rows.slice(0, 8).map(function (r) {
+      '<div class="table-wrap"><table><tbody>' + rows.slice(0, full ? rows.length : 8).map(function (r) {
         return "<tr><td><strong>" + esc(r.name) + '</strong><br><small><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + "</a></small></td><td>" + esc(r.form) + (r.about ? '<br><small class="muted">' + esc(r.about) + "</small>" : "") + '</td><td class="num muted">' + esc(fmtDay(r.at)) + '</td><td><small class="muted">' + esc(clip(r.why, 90)) + "</small></td>" +
           (ro ? "" : '<td class="r" style="white-space:nowrap"><button type="button" class="btn sm" data-mail-done="' + esc(r.key) + '">I wrote to them</button>' + (r.canRetry ? ' <button type="button" class="btn sm ghost" data-mail-retry="' + esc(r.key) + '">Resend</button>' : "") + "</td>") + "</tr>";
-      }).join("") + "</tbody></table></div>" + (rows.length > 8 ? '<p class="muted" style="margin:10px 0 0">The full list is at the top of <a href="/admin">/admin</a>.</p>' : "") + doneList + "</section>";
+      }).join("") + "</tbody></table></div>" + (!full && rows.length > 8 ? '<p class="muted" style="margin:10px 0 0"><a href="#hub-inbox" data-inbox-tab="emails">See the full list</a></p>' : "") + doneList + "</section>";
   }
+  // Tabs inside Inbox and Archive (and links to them, e.g. "See the list" on the Overview).
+  if (window.__esTabClick) document.removeEventListener("click", window.__esTabClick, true);
+  window.__esTabClick = function (e) {
+    var b = e.target && e.target.closest && e.target.closest("[data-inbox-tab],[data-arch-tab]");
+    if (!b) return;
+    if (b.hasAttribute("data-inbox-tab")) state.inboxTab = b.getAttribute("data-inbox-tab"); else state.archTab = b.getAttribute("data-arch-tab");
+    if (b.tagName === "BUTTON" || location.hash === b.getAttribute("href")) { e.preventDefault(); render(); window.scrollTo(0, 0); }
+  };
+  document.addEventListener("click", window.__esTabClick, true);
   // Buttons of the panel above (one listener for the whole Hub; replaced if the site is set up again).
   if (window.__esMailClick) document.removeEventListener("click", window.__esMailClick);
   window.__esMailClick = function (e) {
@@ -1826,7 +1929,6 @@ export function initSite(backend, tools) {
     var head = '<div class="ph-head"><div><h1 class="display">Association applications.</h1><p>Students applying to join a department. Heads see the applicants who chose their department; the President, VPs and admins see everyone. Click an applicant to open the full application and add notes.</p></div></div>';
     if (!live()) return head + '<section class="panel"><p class="empty">Applications show once you are signed in.</p></section>';
     if (LIVE.assocApps == null) return head + '<section class="panel"><p class="empty">Loading…</p></section>';
-    head += mailWarnPanel(["association"]);
     var all = visApps(), f = state.aFilter || "all", board = state.aView !== "table";
     var inTab = function (a, t) { var st = a.stage || "applied"; return t === "all" || (t === "decision" ? ["offer", "accepted", "declined", "rejected"].indexOf(st) > -1 : st === t); };
     var rows = all.filter(function (a) { return inTab(a, f); });
@@ -1946,6 +2048,35 @@ export function initSite(backend, tools) {
     if (nav) { var b = nav.querySelector(".count"); if (n && !b) { b = document.createElement("span"); b.className = "count num"; nav.appendChild(b); } if (b) { if (n) b.textContent = n; else b.remove(); } }
     return true;
   }
+  // ---- Inbox: everything that arrives from the website, in one page with tabs ----------------------
+  function inboxTabs() {
+    var t = [], mails = live() && seesMail() ? (LIVE.emailProblems || []).filter(function (r) { return !r.handledBy; }).length : 0;
+    if (can("applications")) t.push(["sports", "Sports applications", tryoutCount()]);
+    if (can("board")) { t.push(["assoc", "Association applications", live() ? newAppCount() : 0]); t.push(["contact", "Contact messages", live() ? newMsgCount() : 0]); }
+    if (live() && seesMail() && (LIVE.emailProblems || []).length) t.push(["emails", "Emails not sent", mails]);
+    return t;
+  }
+  function subTabs(attr, tabs, cur) {
+    return '<div class="chips sub-tabs" role="group" aria-label="Sections">' + tabs.map(function (x) { return '<button type="button" class="chip" ' + attr + '="' + x[0] + '" aria-pressed="' + (x[0] === cur) + '">' + esc(x[1]) + (x[2] && !hRO() ? ' <span class="count num">' + x[2] + "</span>" : "") + "</button>"; }).join("") + "</div>";
+  }
+  function hubInbox() {
+    var tabs = inboxTabs(), cur = tabs.filter(function (x) { return x[0] === state.inboxTab; })[0] || tabs[0];
+    if (!cur) return '<div class="ph-head"><div><h1 class="display">Inbox.</h1></div></div><section class="panel"><p class="empty">Nothing here for your role.</p></section>';
+    var k = cur[0], body = k === "sports" ? hubApplications() : k === "assoc" ? hubAssocApps() : k === "contact" ? hubMessages() :
+      '<div class="ph-head"><div><h1 class="display">Emails not sent.</h1><p>Every confirmation email that did not reach the person, from all the website forms. This is the only list.</p></div></div>' + mailWarnPanel(null, true);
+    return subTabs("data-inbox-tab", tabs, k) + body;
+  }
+  // ---- People: captains of every team, and the link to add, approve or remove people (/admin) -----------
+  function hubPeopleTab() {
+    var out = can("captains") ? hubCaptains() : '<div class="ph-head"><div><h1 class="display">People.</h1></div></div>';
+    if (can("people")) out += '<section class="panel"><div class="panel-head"><h2>Add, approve or remove people</h2><a class="btn sm solid" href="/admin#people">Open People &amp; requests</a></div><p class="muted" style="margin:0">Access requests, adding someone directly and removing access are in one place: People &amp; requests in /admin. Each head sees only the requests for their own department.</p></section>';
+    return out;
+  }
+  // ---- Archive: what has been done (History) and the signed contracts ---------------------------
+  function hubArchive() {
+    var tabs = [["history", "History"], ["contracts", "Contracts"]], k = state.archTab === "contracts" ? "contracts" : "history";
+    return subTabs("data-arch-tab", tabs, k) + (k === "contracts" ? hubContracts() : hubHistory());
+  }
   function hubChat() {
     var head = '<div class="ph-head"><div><h1 class="display">Chat.</h1><p>' + (hv().role === "captain" ? "Talk to the other captains, or send a direct message to your team's associates, the heads of department or the Board." : "Talk to anyone in the association: your department's group chat, the Board chat, the captains' chat, or a direct message to one person.") + '</p></div></div>';
     if (!live() || !chatAccount()) return head + '<section class="panel"><p class="empty">The chat opens once you are signed in with a Board, associate or captain account.</p></section>';
@@ -2027,16 +2158,18 @@ export function initSite(backend, tools) {
   function hubOverview() {
     var ts = visTeams(), budget = 0, paid = 0, pend = 0;
     if (!can("money")) // no finance view: teams and department only
-      return '<div class="ph-head"><div><h1 class="display">Overview.</h1><p>' + esc(viewLabel(hv())) + ".</p></div></div>" + mailWarnPanel() + todoPanel() + notifPanel() + opsDesk() + pair(workPanel(), linksPanel()) + budgetPanel() +
+      return '<div class="ph-head"><div><h1 class="display">Overview.</h1><p>' + esc(viewLabel(hv())) + ".</p></div></div>" + todoPanel() + notifPanel() + mailWarnLine() + opsDesk() + pair(workPanel(), linksPanel()) + budgetPanel() +
         '<div class="grid-2"><section class="panel"><div class="panel-head"><h2>' + (can("all") ? "Every team" : "Your teams") + '</h2><a class="btn sm" href="#hub-teams">Open</a></div><table><tbody>' +
         ts.map(function (t) { return '<tr><td class="tname">' + esc(tLabel(t)) + '</td><td class="r muted">' + esc(captainName(captainForTeam(t.id))) + "</td></tr>"; }).join("") + "</tbody></table></section>" + deptPanel() + "</div>";
-    ts.forEach(function (t) { var o = totals(t.id); budget += t.budget; paid += o.paid; pend += o.pending; });
-    var reqs = visExp().filter(function (e) { return e.status === "requested"; });
+    var toVal = 0, toPay = 0;
+    ts.forEach(function (t) { var o = totals(t.id); budget += t.budget; paid += o.paid; pend += o.pending; toVal += o.toValidate; toPay += o.toPay; });
+    var reqs = visExp().filter(function (e) { return e.status === "requested"; }), nPay = visExp().filter(function (e) { return e.status === "validated"; }).length;
     var agreed = ts.filter(function (t) { return t.status === "agreed"; }).length;
-    return '<div class="ph-head"><div><h1 class="display">' + (ts.length !== 1 ? "Overview." : esc(tLabel(ts[0])) + ".") + "</h1><p>" + (ts.length !== 1 ? "Where " + (can("all") ? "every team" : "your teams") + " and " + (hFull() ? "every department" : "your department") + " stand today." : "Your team's budget and expenses, handled by your Finance, Media and Operations associates.") + "</p></div></div>" +
-      '<div class="grid-4">' + stat("Season budget", EUR.format(budget), ts.length !== 1 ? ts.length + " teams" : "Agreed with you") + stat("Paid so far", EUR.format(paid), pct(paid, budget) + "% of budget") +
-      stat("Waiting", EUR.format(pend), reqs.length + " request" + (reqs.length === 1 ? "" : "s") + " to validate") + stat(ts.length !== 1 ? "Budgets agreed" : "Budget", ts.length !== 1 ? agreed + " / " + ts.length : BUDGET_STATUS[ts[0].status][1], ts.length !== 1 ? "with captains" : "status") + "</div>" +
-      mailWarnPanel() + todoPanel() + notifPanel() + budgetPanel() + pair(workPanel(), linksPanel()) + '<div class="grid-2"><section class="panel"><div class="panel-head"><h2>Requests waiting for Finance</h2>' + (hv().role === "captain" && can("submit") ? '<a class="btn sm solid" href="#hub-expenses" data-make-req>Make a request</a>' : '<a class="btn sm" href="#hub-expenses">All expenses</a>') + '</div>' + expTable(reqs, true) + "</section>" +
+    return '<div class="ph-head"><div><h1 class="display">' + (ts.length !== 1 ? "Overview." : esc(tLabel(ts[0])) + ".") + "</h1><p>" + (ts.length !== 1 ? "Where " + (can("all") ? "every team" : "your teams") + " and " + (hFull() ? "every department" : "your department") + " stand today." : "Your team's budget and expenses.") + "</p></div></div>" +
+      todoPanel() + notifPanel() + mailWarnLine() +
+      '<div class="grid-4">' + stat("Season budget", EUR.format(budget), ts.length !== 1 ? ts.length + " teams · " + agreed + " agreed with the captain" : BUDGET_STATUS[ts[0].status][1]) + stat("Paid so far", EUR.format(paid), pct(paid, budget) + "% of budget") +
+      stat("To validate", EUR.format(toVal), reqs.length + " request" + (reqs.length === 1 ? "" : "s") + " · Esade, then Finance") + stat("To pay", EUR.format(toPay), nPay + " validated, not paid yet") + "</div>" +
+      budgetPanel() + pair(workPanel(), linksPanel()) + '<div class="grid-2"><section class="panel"><div class="panel-head"><h2>Requests waiting for Finance</h2>' + (hv().role === "captain" && can("submit") ? '<a class="btn sm solid" href="#hub-expenses" data-make-req>Make a request</a>' : '<a class="btn sm" href="#hub-expenses">All expenses</a>') + '</div>' + expTable(reqs, true) + "</section>" +
       deptPanel() + "</div>";
   }
   // ---- Team information and roster (captain's team sheet) --------------------------------------
@@ -2755,7 +2888,7 @@ export function initSite(backend, tools) {
         expTable(visExp().filter(function (e) { return e.team === open; }), false) + "</section>" + teamInfoPanel(open) + rosterPanel(open);
     }
     return '<div class="ph-head"><div><h1 class="display">' + (can("all") ? "Every team." : "My team.") + "</h1><p>Each official team has a season budget agreed with its captain, and three dedicated associates.</p></div></div>" + qr +
-      '<section class="panel"><div class="table-wrap"><table><thead><tr><th>Team</th><th>Budget</th><th class="r">Agreed</th><th class="r">Paid</th><th>Used (paid + waiting)</th></tr></thead><tbody>' +
+      '<section class="panel"><div class="table-wrap"><table><thead><tr><th>Team</th><th>Budget status</th><th class="r">Season budget</th><th class="r">Paid</th><th>Used (paid + waiting)</th></tr></thead><tbody>' +
       ts.map(function (t) { var o = totals(t.id), p = t.budget ? Math.min(100, o.paid / t.budget * 100) : 0, q = t.budget ? Math.min(100 - p, o.pending / t.budget * 100) : 0;
         return '<tr class="click" data-hteam="' + t.id + '" tabindex="0"><td class="tname">' + esc(tLabel(t)) + "</td><td>" + pill(BUDGET_STATUS, t.status) + '</td><td class="r num">' + EUR.format(t.budget) + '</td><td class="r num">' + EUR.format(o.paid) + '</td><td style="width:22%"><div class="bar"><i style="width:' + p + '%"></i><i class="pend" style="left:' + p + "%;width:" + q + '%"></i></div></td></tr>'; }).join("") +
       "</tbody></table></div>" + (can("all") ? '<p class="muted" style="margin:0;font-size:12px">Select a team to see its associates and expenses.</p>' : "") + "</section>" + feed + rostersOverview() + detail + (can("all") ? syncPanel() : "");
@@ -3198,20 +3331,27 @@ export function initSite(backend, tools) {
   function pushNotif(n) { n.at = Date.now(); n.by = meLabel(); (state.notifs = state.notifs || []).unshift(n); state.notifs = state.notifs.slice(0, 60); save(); }
   function seeNotif(n) {
     var u = hv(), mine = (u.teams || []).indexOf(n.team) > -1;
-    if (n.aud) return true; // first sign-ins etc.: Convex already sent only the ones for this person
+    // First sign-ins etc.: Convex already sent only the ones for this person; "Demo as" keeps the ones for the role shown.
+    if (n.aud) return u.role === "admin" || n.aud.some(function (t) {
+      var k = t.split(":"), d = DEPT_ID[k[1]];
+      return t === "top" ? u.role === "exec" : k[0] === "head" ? u.role === "head" && d === u.dept : k[0] === "dept" ? (u.role === "head" || u.role === "associate") && d === u.dept : false;
+    });
     if (hFull()) return true;
     if (n.captains && u.role === "captain" && mine) return true;
     if (n.dept && DEPT_ID[n.dept] === u.dept && (u.role === "head" || (u.role === "associate" && mine))) return true;
     return false;
   }
+  // Notifications of the last 14 days. The bell and the Overview panel use this same list, so their "new" counts match.
+  var NOTIF_DAYS = 14;
   function notifData() {
-    if (live()) { var d = LIVE.notifs || { items: [], seenAt: 0 }; return { items: (d.items || []).filter(seeNotif), seenAt: d.seenAt || 0 }; }
-    return { items: (state.notifs || []).filter(seeNotif).slice(0, 40), seenAt: state.notifSeen || 0 };
+    var since = Date.now() - NOTIF_DAYS * 864e5, keep = function (n) { return n.at >= since && seeNotif(n); };
+    if (live()) { var d = LIVE.notifs || { items: [], seenAt: 0 }; return { items: (d.items || []).filter(keep), seenAt: d.seenAt || 0 }; }
+    return { items: (state.notifs || []).filter(keep).slice(0, 40), seenAt: state.notifSeen || 0 };
   }
   function unreadCount() { var d = notifData(); return d.items.filter(function (n) { return n.at > d.seenAt; }).length; }
   function notifPanel() {
-    var d = notifData(); if (!d.items.length) return "";
-    var html = '<section class="panel notifs"><div class="panel-head"><h2>Notifications</h2>' + (unreadCount() ? '<span class="pill warn">' + unreadCount() + " new</span>" : "") + '</div><ul class="notif-list">' +
+    var d = notifData(); if (!d.items.length) return '<section class="panel notifs"><div class="panel-head"><h2>Notifications <small class="muted">· last ' + NOTIF_DAYS + ' days</small></h2></div><p class="empty">Nothing new in the last ' + NOTIF_DAYS + " days.</p></section>";
+    var html = '<section class="panel notifs"><div class="panel-head"><h2>Notifications <small class="muted">· last ' + NOTIF_DAYS + ' days</small></h2>' + (unreadCount() ? '<span class="pill warn">' + unreadCount() + " new</span>" : "") + '</div><ul class="notif-list">' +
       d.items.slice(0, 6).map(function (n) { return '<li class="' + (n.at > d.seenAt ? "unread" : "") + '"><a href="#' + esc(n.link || "hub-overview") + '"><strong>' + esc(n.title) + "</strong>" + (n.body ? "<span>" + esc(n.body) + "</span>" : "") + '<small class="muted">' + esc(n.by) + " · " + esc(fmtWhen(n.at)) + "</small></a></li>"; }).join("") + "</ul></section>";
     // Opening the overview marks them as seen (after this render, so the "new" marks show once).
     if (unreadCount()) setTimeout(function () {
@@ -3283,7 +3423,6 @@ export function initSite(backend, tools) {
   function hubTryoutsLive() {
     var head = '<div class="ph-head"><div><h1 class="display">Try-outs inbox.</h1><p>Try-out, "just for fun" and coach sign-ups from the website. Each captain sees their own team; Operations sees the teams it covers. Click a sign-up to see everything and add notes.</p></div></div>';
     if (LIVE.tryouts == null) return head + '<section class="panel"><p class="empty">Loading…</p></section>';
-    head += mailWarnPanel(["tryout"]);
     var all = visTryouts(), f = state.tFilter || "all", tf = state.tTeam || "";
     var teams = visTeams().filter(function (t) { return all.some(function (a) { return a.teamSlug === t.id; }); });
     if (tf && !teams.some(function (t) { return t.id === tf; })) tf = "";
@@ -3333,7 +3472,7 @@ export function initSite(backend, tools) {
       var trs = TEAMS.map(function (t) { var row = ((LIVE.people || {}).teams || []).filter(function (x) { return x.id === t.id; })[0], cs = row ? row.captains : [];
         return '<tr><td class="tname">' + esc(tLabel(t)) + "</td><td>" + (cs.length ? cs.map(function (c) { return "<strong>" + esc(c.name || c.email) + "</strong>" + (c.vice ? ' <span class="pill">Vice-captain</span>' : "") + '<br><small class="muted">' + esc(c.email) + "</small>"; }).join("<br>") : '<span class="muted">No captain approved yet</span>') + "</td></tr>"; }).join("");
       return '<div class="ph-head"><div><h1 class="display">Captains.</h1><p>The approved captain and vice-captains of every team. Vice-captains have the same access as the captain for their team. Captains request access on the Members page; the Board approves them in the members area.</p></div></div>' +
-        '<section class="panel"><div class="panel-head"><h2>Captains by team</h2><a class="btn sm" href="/admin">Approve or add captains and vice-captains</a></div><div class="table-wrap"><table><thead><tr><th>Team</th><th>Captain and vice-captains</th></tr></thead><tbody>' + trs + "</tbody></table></div></section>";
+        '<section class="panel"><div class="panel-head"><h2>Captains by team</h2><a class="btn sm" href="/admin#people">Approve or add captains and vice-captains</a></div><div class="table-wrap"><table><thead><tr><th>Team</th><th>Captain and vice-captains</th></tr></thead><tbody>' + trs + "</tbody></table></div></section>";
     }
     var active = state.captains.filter(function (c) { return c.active; }), edit = !hRO();
     var rows = active.map(function (c) {
@@ -3918,7 +4057,6 @@ export function initSite(backend, tools) {
     a.target = "_blank"; a.rel = "noopener";
   }, true);
 
-  function langSwitch() { return '<div class="lang" role="group" aria-label="Language">' + ["en", "ca", "es"].map(function (l) { return '<button type="button" data-lang="' + l + '" aria-pressed="' + (window.__lang === l) + '">' + l.toUpperCase() + "</button>"; }).join("") + "</div>"; }
   // ================= Router =================
   function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
   function show(which) {
@@ -3940,21 +4078,21 @@ export function initSite(backend, tools) {
       if (h === "hub-expenses" && !can("expenses")) h = "hub-overview";
       if (h === "hub-departments" && !can("depts")) h = "hub-overview";
       if (h === "hub-report" && !can("reports")) h = "hub-overview";
-      if (h === "hub-captains" && !can("captains")) h = "hub-overview";
+      if (HUB_ALIAS[h]) { var al = HUB_ALIAS[h]; if (al[1]) state[al[1]] = al[2]; location.replace("#" + al[0]); return; }
+      if (h === "hub-inbox" && !canInbox()) h = "hub-overview";
       if (h === "hub-team-editor") { location.replace("#hub-handover"); return; } // the Team editor now lives in Team handover (team information) and My team (results)
-      if (h === "hub-applications" && !can("applications")) h = "hub-overview";
       if (h === "hub-ideas" && !can("ideas")) h = "hub-overview";
       if (h === "hub-partners" && !can("partners")) h = "hub-overview";
       if (h === "hub-goals" && !can("goals")) h = "hub-overview";
-      if ((h === "hub-messages" || h === "hub-assoc-apps") && !can("board")) h = "hub-overview";
       if (h === "hub-chat" && !can("chat")) h = "hub-overview";
       if (h === "hub-tournament" && !can("tournament")) h = "hub-overview";
-      if (h === "hub-people" && !can("people")) h = "hub-overview";
+      if (h === "hub-people" && !navVisible("hub-people")) h = "hub-overview";
+      if ((h === "hub-expenses" || h === "hub-tournament") && isIT()) h = "hub-overview";
       // A link to a page this person cannot open: say so and go to the overview, instead of silently doing nothing.
       if (h === "hub-handover" && lastHubView !== "hub-handover") state.hoOpen = null; // opening the tab starts on the table only
       lastHubView = h;
       if (h !== location.hash.slice(1)) { var lbl = HUBV.filter(function (v) { return v[0] === location.hash.slice(1); })[0]; toast((lbl ? lbl[1] : "This page") + " is not part of your access. Ask your head of department or the Board if you need it."); location.replace("#hub-overview"); return; }
-      var inner = h === "hub-tournament" ? hubTournament() : h === "hub-handover" ? hubHandover() : h === "hub-contracts" ? hubContracts() : h === "hub-chat" ? hubChat() : h === "hub-messages" ? hubMessages() : h === "hub-assoc-apps" ? hubAssocApps() : h === "hub-partners" ? hubPartners() : h === "hub-goals" ? hubGoals() : h === "hub-teams" ? hubTeams() : h === "hub-applications" ? hubApplications() : h === "hub-captains" ? hubCaptains() : h === "hub-people" ? hubPeople() : h === "hub-expenses" ? hubExpenses() : h === "hub-departments" ? hubDepts() : h === "hub-report" || h === "hub-checkups" ? hubCheckups() : h === "hub-ideas" ? hubIdeas() : h === "hub-history" ? hubHistory() : hubOverview();
+      var inner = h === "hub-tournament" ? hubTournament() : h === "hub-handover" ? hubHandover() : h === "hub-chat" ? hubChat() : h === "hub-inbox" ? hubInbox() : h === "hub-partners" ? hubPartners() : h === "hub-goals" ? hubGoals() : h === "hub-teams" ? hubTeams() : h === "hub-people" ? hubPeopleTab() : h === "hub-expenses" ? hubExpenses() : h === "hub-departments" ? hubDepts() : h === "hub-report" || h === "hub-checkups" ? hubCheckups() : h === "hub-ideas" ? hubIdeas() : h === "hub-history" ? hubArchive() : hubOverview();
       hub.innerHTML = hubShell(h, inner); show("hub"); bindHub(); bindBell(); updateTitle(); showTab(); return;
     }
     if (h === "signin") html = signinView();
@@ -4027,9 +4165,9 @@ export function initSite(backend, tools) {
     if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openMatch(row.getAttribute("data-match-id")); }
     if (e.key === "Escape") closeMatch();
     if (e.key === "Escape" && state.rosterEdit) { state.rosterEdit = null; render(); }
-    if (e.key === "Escape" && state.msgOpen && location.hash === "#hub-messages") { state.msgOpen = null; render(); }
-    if (e.key === "Escape" && state.tryOpen && location.hash === "#hub-applications") { state.tryOpen = null; render(); }
-    if (e.key === "Escape" && state.appOpen && location.hash === "#hub-assoc-apps") { state.appOpen = null; render(); }
+    if (e.key === "Escape" && state.msgOpen && location.hash === "#hub-inbox") { state.msgOpen = null; render(); }
+    if (e.key === "Escape" && state.tryOpen && location.hash === "#hub-inbox") { state.tryOpen = null; render(); }
+    if (e.key === "Escape" && state.appOpen && location.hash === "#hub-inbox") { state.appOpen = null; render(); }
   });
   var pf = $("partner-form");
   pf.addEventListener("submit", function (e) {

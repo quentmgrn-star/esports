@@ -25,7 +25,9 @@ export function canDecide(a: Access, m: Pick<Member, "role" | "department" | "em
   if (a.isAdmin) return true;
   if (a.exec) return !isPresident(m);
   if (m.role === "associate") return !!m.department && a.heads.includes(m.department);
-  if (isCaptainRole(m.role)) return a.heads.length > 0;
+  // Captain and vice-captain requests go to the Head of Operations (the department that looks after the teams),
+  // not to every head. Associates: only the head of their own department (above).
+  if (isCaptainRole(m.role)) return a.heads.includes("Operations");
   return false; // Board positions and viewers: admin, President and VPs only
 }
 // Adding someone directly (no request): admin, President and VPs add anyone;

@@ -19,7 +19,7 @@ export const BOARD_BLOCK = `
 // Hero slideshow: one photo per sport (generic Unsplash photos until Esade Sports sends its own).
 const HERO_SLIDES: [string, string][] = [
   ["Football 7", HERO_IMAGE],
-  ...(["Futsal", "Basketball", "Volleyball", "Padel", "Rugby", "Tennis"] as const).map((s) => [s, SPORT_IMAGES[s]] as [string, string]),
+  ...(["Futsal", "Basketball", "Volleyball", "Padel", "Rugby", "Tennis", "Cheerleading"] as const).map((s) => [s, SPORT_IMAGES[s]] as [string, string]),
 ];
 const heroSlides = HERO_SLIDES.map(
   ([sport, src], i) =>
@@ -55,7 +55,6 @@ export const SITE_MARKUP = `
       <a href="#fixtures">Schedules</a>
       <a href="#events">Events</a>
       <a href="#alumni">Alumni</a>
-      <a href="#join">Recruitment</a>
       <a href="#partners">Partner with us!</a>
       <span id="acct"></span>
       <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="ca" aria-pressed="false">CA</button><button type="button" data-lang="es" aria-pressed="false">ES</button></div>
@@ -123,8 +122,8 @@ export const SITE_MARKUP = `
         </div>
       </div>
       <dl class="about-stats">
-        <div><dt>Sports</dt><dd>7</dd></div>
-        <div><dt>Teams</dt><dd>12</dd></div>
+        <div><dt>Sports</dt><dd>8</dd></div>
+        <div><dt>Teams</dt><dd>13</dd></div>
         <div><dt>Departments</dt><dd>5</dd></div>
         <div><dt>Student-run</dt><dd>100%</dd></div>
       </dl>
@@ -262,8 +261,9 @@ export const SITE_MARKUP = `
         <li><span class="k">STEP 4</span><strong>Offer</strong><p>Offer and onboarding into your department.</p></li>
       </ol>
       <div class="ctas">
-        <a class="btn btn-solid-white" href="#apply-associate">Apply to the association</a>
-        <a class="btn btn-ghost-white" href="#apply">Join a team as player or coach</a>
+        <a class="btn btn-solid-white" href="#apply">Play for a team</a>
+        <a class="btn btn-ghost-white" href="#apply-coach-football7-men">Coach a team</a>
+        <a class="btn btn-ghost-white" href="#apply-associate">Join the association</a>
       </div>
     </div>
   </section>
@@ -283,12 +283,6 @@ export const SITE_MARKUP = `
       </div>
       <div class="pgrid">
         <div class="plogos">
-          <div class="marquee" aria-label="Partners">
-            <ul class="marquee-track">
-              <li>[Partner logo]</li><li>[Partner logo]</li><li>[Partner logo]</li><li>[Partner logo]</li><li>[Partner logo]</li>
-              <li aria-hidden="true">[Partner logo]</li><li aria-hidden="true">[Partner logo]</li><li aria-hidden="true">[Partner logo]</li><li aria-hidden="true">[Partner logo]</li><li aria-hidden="true">[Partner logo]</li>
-            </ul>
-          </div>
           <p class="muted" style="margin:0;font-size:13px">Our first partners will appear here.</p>
         </div>
         <form class="pform-c" id="partner-form" novalidate>

@@ -46,6 +46,8 @@ export const add = mutation({
     const opponent = x.opponent.trim().slice(0, 100);
     const score = x.score?.trim().slice(0, 40) || undefined;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) throw new ConvexError("Choose the date.");
+    const year = +x.date.slice(0, 4);
+    if (year < 2020 || year > 2100) throw new ConvexError("Check the year of the date.");
     if (!opponent) throw new ConvexError("Enter the opponent.");
     if (x.status === "Final" && !score) throw new ConvexError("Add the score for a final result.");
     await ctx.db.insert("results", {

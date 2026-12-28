@@ -15,7 +15,7 @@ npm run dev           # http://localhost:3000
 
 ## Admin area (`/admin`)
 
-`/admin` lists everyone who applied through **Apply to the association**, with filters (first name, programme, year, department) and a detail view (CV and video included). Sign-in uses [Better Auth](https://better-auth.com) through the Convex component `@convex-dev/better-auth`.
+`/admin` has only three tabs: **People & requests** (approve, add or remove people), **Organisation** (everyone and their role) and **Alumni profiles**. Everything else (association and sports applications, contact messages, emails not sent, chat, captains) is in the Hub: **Inbox**, **Chat** and **People**. Sign-in uses [Better Auth](https://better-auth.com) through the Convex component `@convex-dev/better-auth`.
 
 Only emails listed in the `ADMIN_EMAILS` Convex environment variable can create an account and read applications (checked on the server, in Convex). Set these once per deployment (add `--prod` for production):
 
@@ -36,7 +36,7 @@ All rules live in one place, `convex/roles.ts` (`getAccess`, `canSee`, `canEdit`
 | Visitor | Any student, no account | Public site only | Sends try-outs, applications, contact messages, alumni profiles, access requests | — |
 | Admin | Emails in `ADMIN_EMAILS` (the builders, for now) | Everything | Everything | Everyone, incl. Board positions and view-only accounts |
 | President / Vice-president | Board, added by an admin (or by the President/a VP) | Everything | Everything | Everyone except the President (only an admin adds, changes or removes the President): /admin > People & requests |
-| Head of department | Board, added by an admin, President or VP | Their department, for every team (e.g. Finance: all budgets and expenses) | Their department's data | Adds and approves associates of their own department, captains and vice-captains |
+| Head of department | Board, added by an admin, President or VP | Their department, for every team (e.g. Finance: all budgets and expenses) | Their department's data | Adds associates of their own department, captains and vice-captains. Approves requests from associates of their department; captain requests go to the Head of Operations |
 | Associate | Requests access, approved by their head | Their department, only for their assigned teams | That data | — |
 | Captain | Requests access, approved by the Board | Their own team(s): messages about their sport, try-outs, team expenses | Their team's data | — |
 | View only | Student Council, Eva Morta (added by an admin, not open yet) | Everything | Nothing | — |
