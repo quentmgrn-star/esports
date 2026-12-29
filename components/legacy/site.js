@@ -408,7 +408,7 @@ export function initSite(backend, tools) {
   // ================= Members (low-key, linked from the footer) =================
   // Public browsing never needs a login. This page is only for the people who run Esade Sports.
   function signinView() {
-    return '<section class="band"><div class="wrap"><h1 class="display">Members<br>area.</h1><p>For captains, Board members, associates and the Student Council: requests, decisions and follow-up in one place. Visitors don\u2019t need an account, everything public is open.</p><p class="en-only">The members area and the Hub are in English only.</p></div></section>' +
+    return '<section class="band"><div class="wrap"><h1 class="display">Members<br>area.</h1><p>For captains, Board members, associates and the Student Council: requests, decisions and follow-up in one place. Visitors don\u2019t need an account, everything public is open.</p></div></section>' +
       '<section class="signin"><div class="wrap">' + (admin || captain ? "" : membersOnly()) + '<div class="access">' +
       (admin || captain ? hubPicker() + (captain && !admin ? requestBlock() : "")
       : '<div class="acc"><p class="eyebrow">Captains · Board · Associates</p><strong>Sign in to the Hub</strong><p>Expenses and budgets, team updates, try-out applications, department tasks and reports for the Student Council.</p>' +

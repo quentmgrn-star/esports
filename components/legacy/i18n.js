@@ -258,7 +258,6 @@ export function initI18n() {
     "Membership": ["Fes-te'n soci","Hazte socio"],
     "Recruitment": ["Selecció","Reclutamiento"],
     "Join us": ["Uneix-t'hi","Únete"],
-    "The members area and the Hub are in English only.": ["L'àrea de membres i el Hub només estan en anglès.","El área de miembros y el Hub solo están en inglés."],
     "Play for a team": ["Juga en un equip","Juega en un equipo"],
     "Coach a team": ["Entrena un equip","Entrena a un equipo"],
     "Join the association": ["Uneix-te a l'associació","Únete a la asociación"],
